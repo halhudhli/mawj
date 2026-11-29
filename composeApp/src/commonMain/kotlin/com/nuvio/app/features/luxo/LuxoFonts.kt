@@ -23,6 +23,11 @@ import kotlinx.serialization.json.Json
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.luxo_almarai_bold
 import nuvio.composeapp.generated.resources.luxo_bakerycake
+import nuvio.composeapp.generated.resources.luxo_cairo_bold
+import nuvio.composeapp.generated.resources.luxo_cairo_regular
+import nuvio.composeapp.generated.resources.luxo_katibeh
+import nuvio.composeapp.generated.resources.luxo_thmanyahdisplay_bold
+import nuvio.composeapp.generated.resources.luxo_thmanyahdisplay_regular
 import nuvio.composeapp.generated.resources.luxo_thmanyah
 import nuvio.composeapp.generated.resources.luxo_barlow_bold
 import nuvio.composeapp.generated.resources.luxo_barlow_regular
@@ -60,6 +65,9 @@ enum class LuxoBundledFont(
     POPPINS("poppins", "Poppins", false, Res.font.luxo_poppins_regular, Res.font.luxo_poppins_bold, "luxo_poppins_regular.ttf"),
     LATO("lato", "Lato", false, Res.font.luxo_lato_regular, Res.font.luxo_lato_bold, "luxo_lato_regular.ttf"),
     UBUNTU("ubuntu", "Ubuntu", false, Res.font.luxo_ubuntu_regular, Res.font.luxo_ubuntu_bold, "luxo_ubuntu_regular.ttf"),
+    CAIRO("cairo", "Cairo · القاهرة", true, Res.font.luxo_cairo_regular, Res.font.luxo_cairo_bold, "luxo_cairo_regular.ttf"),
+    THMANYAH_DISPLAY("thmanyahdisplay", "Thmanyah Serif Display · ثمانية للعناوين", true, Res.font.luxo_thmanyahdisplay_regular, Res.font.luxo_thmanyahdisplay_bold, "luxo_thmanyahdisplay_regular.otf"),
+    KATIBEH("katibeh", "Katibeh · كاتبة", true, Res.font.luxo_katibeh, Res.font.luxo_katibeh, "luxo_katibeh.ttf"),
     ;
 
     companion object {
@@ -237,18 +245,33 @@ internal object LuxoScriptFontRuntime {
  */
 @OptIn(ExperimentalResourceApi::class)
 suspend fun installBundledFontsForSubtitles() {
-    // Only once per install, so a font the user deletes from the list doesn't come back.
-    if (LuxoPrefsStorage.load(BUNDLED_FONTS_INSTALLED_KEY) == "1") return
     if (SubtitleFontFiles.directoryPath() == null) return
+    // Each bundled font is copied once, so a font the user deletes from the list doesn't come back,
+    // while fonts added in a later version still reach the subtitle list of both players.
+    val done = (LuxoPrefsStorage.load(BUNDLED_FONTS_LIST_KEY) ?: "").split('|').filter { it.isNotBlank() }.toMutableSet()
+    if (done.isEmpty() && LuxoPrefsStorage.load(BUNDLED_FONTS_INSTALLED_KEY) == "1") {
+        done += FIRST_BATCH
+    }
     val existing = SubtitleFontFiles.listFileNames().toSet()
     var changed = false
     LuxoBundledFont.entries.forEach { font ->
-        if (font.resourceFile in existing) return@forEach
-        val bytes = runCatching { Res.readBytes("font/${font.resourceFile}") }.getOrNull() ?: return@forEach
-        if (SubtitleFontFiles.write(font.resourceFile, bytes)) changed = true
+        if (font.resourceFile in done) return@forEach
+        if (font.resourceFile !in existing) {
+            val bytes = runCatching { Res.readBytes("font/${font.resourceFile}") }.getOrNull() ?: return@forEach
+            if (SubtitleFontFiles.write(font.resourceFile, bytes)) changed = true else return@forEach
+        }
+        done += font.resourceFile
     }
     if (changed) SubtitleFontRepository.refresh()
-    LuxoPrefsStorage.save(BUNDLED_FONTS_INSTALLED_KEY, "1")
+    LuxoPrefsStorage.save(BUNDLED_FONTS_LIST_KEY, done.joinToString("|"))
 }
 
 private const val BUNDLED_FONTS_INSTALLED_KEY = "bundled_fonts_installed_v1"
+private const val BUNDLED_FONTS_LIST_KEY = "bundled_fonts_installed_list_v2"
+
+/** The fonts that versions before the list existed already copied. */
+private val FIRST_BATCH = setOf(
+    "luxo_thmanyah.otf", "luxo_bakerycake.ttf", "luxo_barlow_regular.ttf", "luxo_tajawal_regular.ttf",
+    "luxo_almarai_regular.ttf", "luxo_plexarabic_regular.ttf", "luxo_poppins_regular.ttf",
+    "luxo_lato_regular.ttf", "luxo_ubuntu_regular.ttf",
+)
