@@ -305,6 +305,11 @@ internal fun LuxoFeatureSwitches(isTablet: Boolean) {
             { it.mawjPlayerLook }, { f, v -> f.copy(mawjPlayerLook = v) },
         ),
         LuxoFeatureSwitch(
+            lx("خلفية فيديو", "Video background"),
+            lx("بحر حقيقي مصوَّر خلف الصفحات في «بحر موج»، ويتوقف في وضع الخفة وأثناء التشغيل", "A filmed sea behind the pages in «Mawj sea»"),
+            { it.worldVideo }, { f, v -> f.copy(worldVideo = v) },
+        ),
+        LuxoFeatureSwitch(
             lx("أيقونات متحركة", "Animated icons"),
             lx("أيقونات الشريط والإعدادات تتحرك مرة واحدة عند اختيارها أو ظهورها ثم تهدأ", "Rail and settings icons move once, then rest"),
             { it.mawjAnimatedIcons }, { f, v -> f.copy(mawjAnimatedIcons = v) },

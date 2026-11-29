@@ -283,6 +283,8 @@ data class LuxoFeatures(
     val worldStill: Set<String> = emptySet(),
     /** «تصميم مشغّل موج»: the tablet player's Mawj look (the name at the top, a gold ring, one glass dock, a «المزيد» sheet). */
     val mawjPlayerLook: Boolean = true,
+    /** «خلفية فيديو»: a theme with a filmed background shows it behind the pages (only «بحر موج» for now). */
+    val worldVideo: Boolean = true,
 )
 
 object LuxoFeaturesRepository {

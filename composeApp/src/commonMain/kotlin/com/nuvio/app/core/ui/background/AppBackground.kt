@@ -181,6 +181,25 @@ internal fun AppBackgroundHost(paintSea: Boolean = true, content: @Composable ()
             Box(Modifier.fillMaxSize().background(baseTokens.colors.background)) {
                 if (dawnPlain) {
                     // «الفجر» without its world: a plain pale page (the night sea does not belong on it).
+                } else if (world == com.nuvio.app.core.ui.MawjWorld.Sea && features.worldVideo &&
+                    com.nuvio.app.core.ui.mawjWorldVideoAvailable(world)
+                ) {
+                    // «خلفية فيديو»: the filmed moonlit sea behind the pages, under a veil of the page colour
+                    // so text and posters stay easy to read. It holds still in light mode or with the
+                    // theme's motion off, and it is gone while a video plays (the background is suspended).
+                    val moving = com.nuvio.app.core.ui.rememberMawjWorldMoving(world) &&
+                        !com.nuvio.app.features.luxo.rememberLuxoLite()
+                    com.nuvio.app.core.ui.MawjWorldVideo(world, Modifier.fillMaxSize(), playing = moving)
+                    val page = baseTokens.colors.background
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to page.copy(alpha = 0.30f),
+                                0.55f to page.copy(alpha = 0.45f),
+                                1f to page.copy(alpha = 0.68f),
+                            ),
+                        ),
+                    )
                 } else if (world == null || world == com.nuvio.app.core.ui.MawjWorld.Sea) {
                     com.nuvio.app.core.ui.MawjSea(
                         Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.62f),
