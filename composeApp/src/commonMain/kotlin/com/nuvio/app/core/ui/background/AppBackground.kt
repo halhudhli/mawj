@@ -251,6 +251,20 @@ internal fun AppBackgroundHost(paintSea: Boolean = true, content: @Composable ()
     }
 }
 
+/**
+ * Rests the app background (the drawn world or its video) while this is on screen: pages with their
+ * own pictures (a title, a person, a company, the sources list) and the player. The background
+ * leaves composition, so its animation and video stop and release, and it returns on leaving.
+ */
+@Composable
+internal fun RestAppBackground(active: Boolean = true) {
+    if (!active) return
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        AppBackgroundRepository.suspend()
+        onDispose { AppBackgroundRepository.resume() }
+    }
+}
+
 @Composable
 internal fun OpaqueAppSurfaces(enabled: Boolean = true, content: @Composable () -> Unit) {
     val original = LocalOriginalTheme.current?.takeIf { enabled }

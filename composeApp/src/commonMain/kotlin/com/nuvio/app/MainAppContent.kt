@@ -1821,6 +1821,7 @@ internal fun MainAppContent(
                     )
                 }
                 entry<DetailRoute> { route ->
+                    com.nuvio.app.core.ui.background.RestAppBackground()
                     OpaqueAppSurfaces {
                         DetailsDestination(
                             route = route,
@@ -1836,6 +1837,7 @@ internal fun MainAppContent(
                     }
                 }
                 entry<PersonDetailRoute> { route ->
+                    com.nuvio.app.core.ui.background.RestAppBackground()
                     OpaqueAppSurfaces {
                         PersonDestination(
                             route = route,
@@ -1846,9 +1848,11 @@ internal fun MainAppContent(
                     }
                 }
                 entry<EntityBrowseRoute> { route ->
+                    com.nuvio.app.core.ui.background.RestAppBackground()
                     EntityDestination(route = route, navController = navController)
                 }
                 entry<StreamRoute> { route ->
+                    com.nuvio.app.core.ui.background.RestAppBackground()
                     OpaqueAppSurfaces {
                         StreamDestination(
                             route = route,
@@ -2075,6 +2079,12 @@ internal fun MainAppContent(
             }
             }
 
+            // The player hosted here (full screen or the small window) also rests the background, so a
+            // video never plays behind it; and so do the full-page person and franchise pages.
+            com.nuvio.app.core.ui.background.RestAppBackground(hostedPlayerRoute != null)
+            com.nuvio.app.core.ui.background.RestAppBackground(
+                com.nuvio.app.features.luxo.LuxoOverlays.person != null || com.nuvio.app.features.luxo.LuxoOverlays.franchise != null,
+            )
             MiniPlayerHost(
                 hostedRoute = hostedPlayerRoute,
                 topPlayerRoute = topPlayerRoute,
