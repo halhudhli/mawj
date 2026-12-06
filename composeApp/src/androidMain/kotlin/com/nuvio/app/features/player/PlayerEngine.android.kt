@@ -1777,13 +1777,26 @@ private class NuvioLibmpvView(
     private var latestSubtitleTracks: List<LibmpvTrack> = emptyList()
 
     override fun initOptions() {
+        // LUXO: «فك ترميز آمن». With hwdec=auto, libmpv on Android takes the zero-copy MediaCodec path
+        // (AImageReader into the GPU), and on Qualcomm devices with recent Android every decoded
+        // frame leaves a GPU fence (a sync_file descriptor) open: about one per frame, until the
+        // app reaches the 32 768 open-file limit and the system aborts it mid-film (status -24;
+        // seen on a HONOR tablet, Android 17, 32 298 sync_file left open; same as NuvioMobile #2730).
+        // mediacodec-copy still decodes in hardware but copies each frame to memory, which never
+        // goes through that path.
+        val safeDecode = runCatching { com.nuvio.app.features.luxo.LuxoFeaturesRepository.current().safeHwdec }.getOrDefault(true)
+        val hwdec = when {
+            !hardwareDecodingEnabled -> "no"
+            safeDecode -> "mediacodec-copy"
+            else -> "auto"
+        }
         InAppLogger.info(
             "MPV/Android",
-            "Initializing libmpv vo=${videoOutput.mpvValue} hwdec=${if (hardwareDecodingEnabled) "auto" else "no"} yuv420p=$yuv420pEnabled",
+            "Initializing libmpv vo=${videoOutput.mpvValue} hwdec=$hwdec yuv420p=$yuv420pEnabled",
         )
         setVo(videoOutput.mpvValue)
         mpv.setOptionString("profile", "fast")
-        mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "auto" else "no")
+        mpv.setOptionString("hwdec", hwdec)
         // LUXO: subtitle files that are not valid UTF-8 are read as Arabic Windows-1256. No "+" in
         // front: "+cp1256" forces it even on valid UTF-8 files, which garbles them.
         runCatching { mpv.setOptionString("sub-codepage", "cp1256") }

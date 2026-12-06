@@ -285,6 +285,12 @@ data class LuxoFeatures(
     val mawjPlayerLook: Boolean = true,
     /** «خلفية فيديو»: a theme with a filmed background shows it behind the pages (only «بحر موج» for now). */
     val worldVideo: Boolean = true,
+    /**
+     * «فك ترميز آمن»: libmpv decodes in hardware but copies frames to memory (mediacodec-copy) instead
+     * of the zero-copy path, which leaks one open file per frame on Qualcomm devices with recent
+     * Android until the app is closed mid-film.
+     */
+    val safeHwdec: Boolean = true,
 )
 
 object LuxoFeaturesRepository {

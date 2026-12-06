@@ -310,6 +310,11 @@ internal fun LuxoFeatureSwitches(isTablet: Boolean) {
             { it.worldVideo }, { f, v -> f.copy(worldVideo = v) },
         ),
         LuxoFeatureSwitch(
+            lx("فك ترميز آمن", "Safe hardware decoding"),
+            lx("يمنع إغلاق التطبيق في منتصف المشاهدة على بعض أجهزة كوالكوم؛ يُطبَّق عند تشغيل الفيديو التالي", "Stops mid-film closing on some Qualcomm devices; applies from the next video"),
+            { it.safeHwdec }, { f, v -> f.copy(safeHwdec = v) },
+        ),
+        LuxoFeatureSwitch(
             lx("أيقونات متحركة", "Animated icons"),
             lx("أيقونات الشريط والإعدادات تتحرك مرة واحدة عند اختيارها أو ظهورها ثم تهدأ", "Rail and settings icons move once, then rest"),
             { it.mawjAnimatedIcons }, { f, v -> f.copy(mawjAnimatedIcons = v) },
