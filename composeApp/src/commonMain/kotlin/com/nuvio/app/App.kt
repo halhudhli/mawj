@@ -72,7 +72,7 @@ fun App(
             appGateController = appGateController,
         )
         com.nuvio.app.features.luxo.LuxoAppLockOverlay()
-        com.nuvio.app.features.luxo.LuxoCrashReportDialog()
+        com.nuvio.app.features.luxo.LuxoCrashCollector()
         com.nuvio.app.features.luxo.LuxoOverlayHost()
       }
     }

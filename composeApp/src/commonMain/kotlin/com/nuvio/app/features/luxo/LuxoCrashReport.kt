@@ -1,48 +1,67 @@
 package com.nuvio.app.features.luxo
 
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
-/** After a crash: shows what happened once, with a copy button so it can be sent for a fix. */
-@Composable
-fun LuxoCrashReportDialog() {
-    var report by remember { mutableStateOf(LuxoPrefsStorage.load("last_crash")?.takeIf { it.isNotBlank() }) }
-    val clipboard = LocalClipboardManager.current
-    val text = report ?: return
-    fun close() {
-        LuxoPrefsStorage.save("last_crash", "")
-        report = null
+/** One saved report: when it was found and the whole text. */
+@Serializable
+data class LuxoCrashEntry(val at: String, val text: String) {
+    /** The line that says what happened, for the list. */
+    val headline: String
+        get() = text.lineSequence().firstOrNull { it.startsWith("سبب الإغلاق") }?.substringAfter(":")?.trim()
+            ?: text.lineSequence().firstOrNull { it.isNotBlank() && !it.contains("Android") }?.take(80)
+            ?: "خطأ"
+}
+
+/**
+ * «قارئ الأعطال»: what the crash recorder and Android's exit record leave behind is kept quietly in a
+ * log (the last ten) to be read later from Settings → Advanced, instead of interrupting at launch.
+ */
+object LuxoCrashLog {
+    private const val KEY = "crash_log_v1"
+    private const val MAX = 10
+    private val json = Json { ignoreUnknownKeys = true }
+    private val _entries = MutableStateFlow<List<LuxoCrashEntry>>(emptyList())
+    val entries: StateFlow<List<LuxoCrashEntry>> = _entries.asStateFlow()
+    private var loaded = false
+
+    fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        val raw = LuxoPrefsStorage.load(KEY) ?: return
+        runCatching { json.decodeFromString<List<LuxoCrashEntry>>(raw) }.onSuccess { _entries.value = it }
     }
-    AlertDialog(
-        onDismissRequest = { close() },
-        title = { Text("حدث خطأ وأُغلق التطبيق") },
-        text = {
-            Text(
-                "تُنسخ التفاصيل وتُرسل ليُصلَح الخطأ:\n\n$text",
-                fontSize = 11.sp,
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                clipboard.setText(AnnotatedString(text))
-                close()
-            }) { Text("نسخ وإغلاق") }
-        },
-        dismissButton = { TextButton(onClick = { close() }) { Text("إغلاق") } },
-    )
+
+    /** Moves a report left by the last run into the log. */
+    fun collect() {
+        ensureLoaded()
+        val pending = LuxoPrefsStorage.load("last_crash")?.takeIf { it.isNotBlank() } ?: return
+        LuxoPrefsStorage.save("last_crash", "")
+        val at = runCatching {
+            val t = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+            fun two(n: Int) = n.toString().padStart(2, '0')
+            "${t.year}-${two(t.month.ordinal + 1)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}"
+        }.getOrDefault("")
+        save((listOf(LuxoCrashEntry(at, pending)) + _entries.value).take(MAX))
+    }
+
+    fun clear() = save(emptyList())
+
+    private fun save(list: List<LuxoCrashEntry>) {
+        _entries.value = list
+        LuxoPrefsStorage.save(KEY, json.encodeToString(list))
+    }
+}
+
+/** At launch: files the last run's report into the log, silently. */
+@Composable
+fun LuxoCrashCollector() {
+    LaunchedEffect(Unit) { runCatching { LuxoCrashLog.collect() } }
 }

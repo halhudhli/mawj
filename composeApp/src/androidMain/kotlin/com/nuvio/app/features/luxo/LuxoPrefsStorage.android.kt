@@ -31,6 +31,7 @@ internal actual object LuxoPrefsStorage {
      */
     private fun recordLastExitReason(context: Context) {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
+        if (!readerOn()) return
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return
         val prefs = preferences ?: return
         val seen = prefs.getLong("last_exit_seen_v3", 0L)
@@ -89,6 +90,7 @@ internal actual object LuxoPrefsStorage {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
+                if (!readerOn()) return@runCatching
                 val trace = android.util.Log.getStackTraceString(error).take(6000)
                 val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.SUPPORTED_ABIS.joinToString()}"
                 preferences?.edit()?.putString("last_crash", "$device\n\n$trace")?.commit()
@@ -96,6 +98,10 @@ internal actual object LuxoPrefsStorage {
             previous?.uncaughtException(thread, error)
         }
     }
+
+    /** «قارئ الأعطال» (Settings → Advanced); on unless switched off. */
+    private fun readerOn(): Boolean =
+        runCatching { LuxoFeaturesRepository.current().crashReader }.getOrDefault(true)
 
     actual fun load(key: String): String? = preferences?.getString(key, null)
 

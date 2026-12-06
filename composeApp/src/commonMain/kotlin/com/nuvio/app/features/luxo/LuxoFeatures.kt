@@ -291,6 +291,8 @@ data class LuxoFeatures(
      * Android until the app is closed mid-film.
      */
     val safeHwdec: Boolean = true,
+    /** «قارئ الأعطال»: keeps the reason of any sudden close in a log under Settings → Advanced. */
+    val crashReader: Boolean = true,
 )
 
 object LuxoFeaturesRepository {

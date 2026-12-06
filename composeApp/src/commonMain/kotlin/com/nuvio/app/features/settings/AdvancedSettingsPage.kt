@@ -163,6 +163,9 @@ internal fun LazyListScope.advancedSettingsContent(
         }
     }
     item {
+        LuxoCrashLogSection(isTablet = isTablet)
+    }
+    item {
         SettingsConfigBackupSection(isTablet = isTablet)
     }
     item {
