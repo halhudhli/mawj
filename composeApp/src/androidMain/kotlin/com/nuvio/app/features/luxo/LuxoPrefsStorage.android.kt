@@ -32,11 +32,22 @@ internal actual object LuxoPrefsStorage {
     private fun recordLastExitReason(context: Context) {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return
-        val info = manager.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return
         val prefs = preferences ?: return
-        val seen = prefs.getLong("last_exit_seen", 0L)
-        if (info.timestamp <= seen) return
-        prefs.edit().putLong("last_exit_seen", info.timestamp).apply()
+        val seen = prefs.getLong("last_exit_seen_v2", 0L)
+        val notable = setOf(
+            android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
+            android.app.ApplicationExitInfo.REASON_ANR,
+            android.app.ApplicationExitInfo.REASON_LOW_MEMORY,
+            android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
+            android.app.ApplicationExitInfo.REASON_SIGNALED,
+            android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
+        )
+        // The newest notable exit among the last few (a normal close after a crash must not hide it).
+        val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
+        val newest = exits.maxOfOrNull { it.timestamp } ?: return
+        val info = exits.filter { it.timestamp > seen && it.reason in notable }.maxByOrNull { it.timestamp }
+        prefs.edit().putLong("last_exit_seen_v2", newest).apply()
+        if (info == null) return
         val reason = when (info.reason) {
             android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "انهيار في مكوّن أساسي (غالباً محرك الفيديو)"
             android.app.ApplicationExitInfo.REASON_ANR -> "توقّف التطبيق عن الاستجابة"
@@ -49,7 +60,13 @@ internal actual object LuxoPrefsStorage {
         // A Kotlin crash saved by the recorder is more precise: keep it.
         if (!prefs.getString("last_crash", null).isNullOrBlank()) return
         val trace = runCatching {
-            info.traceInputStream?.bufferedReader()?.use { it.readText() }?.take(5000)
+            val bytes = info.traceInputStream?.use { it.readBytes() } ?: ByteArray(0)
+            if (info.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) {
+                runCatching { TombstoneReader.summary(bytes) }.getOrNull()
+                    ?: String(bytes, Charsets.UTF_8).take(5000)
+            } else {
+                String(bytes, Charsets.UTF_8).take(5000)
+            }
         }.getOrNull().orEmpty()
         val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}"
         val memory = "الذاكرة وقت الإغلاق: ${info.pss / 1024} MB"
@@ -80,4 +97,157 @@ internal actual object LuxoPrefsStorage {
 
     actual fun all(): Map<String, String> =
         preferences?.all.orEmpty().mapNotNull { (key, value) -> (value as? String)?.let { key to it } }.toMap()
+}
+
+/**
+ * Reads Android's native crash record (a protobuf «tombstone») just enough to name the thread that
+ * crashed, the signal, the stack of that thread (function and library) and the last log lines before
+ * it. That is what shows which part failed (for example libmpv, libass or libavcodec).
+ */
+internal object TombstoneReader {
+    private class Pb(val b: ByteArray, var p: Int, val end: Int) {
+        fun more() = p < end
+        fun varint(): Long {
+            var r = 0L
+            var shift = 0
+            while (p < end) {
+                val x = b[p++].toInt() and 0xff
+                r = r or ((x and 0x7f).toLong() shl shift)
+                if (x < 0x80) return r
+                shift += 7
+            }
+            return r
+        }
+        /** Returns (field, wire type); for length-delimited fields the payload as a sub-reader. */
+        fun next(): Triple<Int, Int, Any?> {
+            val key = varint()
+            val field = (key ushr 3).toInt()
+            return when (val wire = (key and 7).toInt()) {
+                0 -> Triple(field, wire, varint())
+                1 -> { p += 8; Triple(field, wire, null) }
+                2 -> {
+                    val len = varint().toInt()
+                    val sub = Pb(b, p, minOf(end, p + len))
+                    p += len
+                    Triple(field, wire, sub)
+                }
+                5 -> { p += 4; Triple(field, wire, null) }
+                else -> { p = end; Triple(field, wire, null) }
+            }
+        }
+        fun string() = String(b, p, end - p, Charsets.UTF_8)
+    }
+
+    private class Frame(val fn: String, val off: Long, val file: String, val relPc: Long)
+    private class ThreadInfo(val id: Long, val name: String, val frames: List<Frame>)
+
+    private fun frame(r: Pb): Frame {
+        var fn = ""; var off = 0L; var file = ""; var rel = 0L
+        while (r.more()) {
+            val (f, _, v) = r.next()
+            when (f) {
+                1 -> rel = v as Long
+                4 -> fn = (v as Pb).string()
+                5 -> off = v as Long
+                6 -> file = (v as Pb).string()
+            }
+        }
+        return Frame(fn, off, file, rel)
+    }
+
+    private fun thread(r: Pb): ThreadInfo {
+        var id = 0L; var name = ""; val frames = mutableListOf<Frame>()
+        while (r.more()) {
+            val (f, _, v) = r.next()
+            when (f) {
+                1 -> id = v as Long
+                2 -> name = (v as Pb).string()
+                4 -> frames += frame(v as Pb)
+            }
+        }
+        return ThreadInfo(id, name, frames)
+    }
+
+    fun summary(bytes: ByteArray): String? {
+        val r = Pb(bytes, 0, bytes.size)
+        var tid = -1L
+        var signal = ""
+        var fault = ""
+        var abort = ""
+        val causes = mutableListOf<String>()
+        val threads = mutableListOf<ThreadInfo>()
+        val logs = mutableListOf<String>()
+        while (r.more()) {
+            val (f, _, v) = r.next()
+            when (f) {
+                6 -> tid = v as Long
+                10 -> {
+                    val s = v as Pb
+                    var name = ""; var code = ""; var addr = -1L
+                    while (s.more()) {
+                        val (g, _, w) = s.next()
+                        when (g) {
+                            2 -> name = (w as Pb).string()
+                            4 -> code = (w as Pb).string()
+                            9 -> addr = w as Long
+                        }
+                    }
+                    signal = "$name $code"
+                    if (addr >= 0) fault = "0x" + addr.toString(16)
+                }
+                14 -> abort = (v as Pb).string()
+                15 -> {
+                    val c = v as Pb
+                    while (c.more()) {
+                        val (g, _, w) = c.next()
+                        if (g == 1) causes += (w as Pb).string()
+                    }
+                }
+                16 -> {
+                    val e = v as Pb
+                    while (e.more()) {
+                        val (g, _, w) = e.next()
+                        if (g == 2) threads += thread(w as Pb)
+                    }
+                }
+                18 -> {
+                    val buf = v as Pb
+                    while (buf.more()) {
+                        val (g, _, w) = buf.next()
+                        if (g == 2) {
+                            val m = w as Pb
+                            var tag = ""; var msg = ""; var pri = 0L
+                            while (m.more()) {
+                                val (h, _, x) = m.next()
+                                when (h) {
+                                    4 -> pri = x as Long
+                                    5 -> tag = (x as Pb).string()
+                                    6 -> msg = (x as Pb).string().trim()
+                                }
+                            }
+                            if (pri >= 5 || tag.contains("mpv", true)) logs += "$tag: $msg"
+                        }
+                    }
+                }
+            }
+        }
+        val crashed = threads.firstOrNull { it.id == tid } ?: return null
+        return buildString {
+            appendLine("الخيط: ${crashed.name} ($tid)")
+            appendLine("الإشارة: $signal ${if (fault.isNotEmpty()) "عند $fault" else ""}".trim())
+            causes.forEach { appendLine("السبب: $it") }
+            if (abort.isNotBlank()) appendLine("رسالة: ${abort.take(400)}")
+            appendLine()
+            crashed.frames.take(28).forEachIndexed { i, fr ->
+                val lib = fr.file.substringAfterLast('/')
+                val fn = if (fr.fn.isNotBlank()) "${fr.fn.take(90)}+${fr.off}" else "pc 0x" + fr.relPc.toString(16)
+                appendLine("#%02d %s  (%s)".format(i, fn, lib))
+            }
+            if (logs.isNotEmpty()) {
+                appendLine()
+                appendLine("آخر السجل:")
+                logs.takeLast(18).forEach { appendLine(it.take(200)) }
+            }
+        }.take(6000)
+    }
 }
