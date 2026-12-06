@@ -33,7 +33,7 @@ internal actual object LuxoPrefsStorage {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return
         val prefs = preferences ?: return
-        val seen = prefs.getLong("last_exit_seen_v2", 0L)
+        val seen = prefs.getLong("last_exit_seen_v3", 0L)
         val notable = setOf(
             android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
             android.app.ApplicationExitInfo.REASON_ANR,
@@ -45,8 +45,16 @@ internal actual object LuxoPrefsStorage {
         // The newest notable exit among the last few (a normal close after a crash must not hide it).
         val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
         val newest = exits.maxOfOrNull { it.timestamp } ?: return
-        val info = exits.filter { it.timestamp > seen && it.reason in notable }.maxByOrNull { it.timestamp }
-        prefs.edit().putLong("last_exit_seen_v2", newest).apply()
+        // A real crash wins over the system stopping the app (installing an update stops it too).
+        val fresh = exits.filter { it.timestamp > seen && it.reason in notable }
+        val strong = setOf(
+            android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
+            android.app.ApplicationExitInfo.REASON_ANR,
+            android.app.ApplicationExitInfo.REASON_LOW_MEMORY,
+            android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
+        )
+        val info = fresh.filter { it.reason in strong }.maxByOrNull { it.timestamp } ?: fresh.maxByOrNull { it.timestamp }
+        prefs.edit().putLong("last_exit_seen_v3", newest).apply()
         if (info == null) return
         val reason = when (info.reason) {
             android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "انهيار في مكوّن أساسي (غالباً محرك الفيديو)"
@@ -168,6 +176,15 @@ internal object TombstoneReader {
         return ThreadInfo(id, name, frames)
     }
 
+    /** One name for each kind of open file, without the numbers that make every entry unique. */
+    private fun fdKind(path: String): String = when {
+        path.startsWith("socket:") -> "socket"
+        path.startsWith("pipe:") -> "pipe"
+        path.startsWith("anon_inode:") -> path.substringAfter("anon_inode:").replace(Regex("\\d+"), "#")
+        path.startsWith("/memfd:") || path.startsWith("memfd:") -> path.substringBefore(" (").replace(Regex("\\d+"), "#")
+        else -> path.replace(Regex("\\d+"), "#")
+    }
+
     fun summary(bytes: ByteArray): String? {
         val r = Pb(bytes, 0, bytes.size)
         var tid = -1L
@@ -177,6 +194,7 @@ internal object TombstoneReader {
         val causes = mutableListOf<String>()
         val threads = mutableListOf<ThreadInfo>()
         val logs = mutableListOf<String>()
+        val fds = mutableListOf<String>()
         while (r.more()) {
             val (f, _, v) = r.next()
             when (f) {
@@ -210,6 +228,19 @@ internal object TombstoneReader {
                         if (g == 2) threads += thread(w as Pb)
                     }
                 }
+                19 -> {
+                    val fd = v as Pb
+                    var path = ""
+                    var owner = ""
+                    while (fd.more()) {
+                        val (g, _, w) = fd.next()
+                        when (g) {
+                            2 -> path = (w as Pb).string()
+                            3 -> owner = (w as Pb).string()
+                        }
+                    }
+                    fds += fdKind(path) + if (owner.isNotBlank() && owner != "unowned") " · $owner" else ""
+                }
                 18 -> {
                     val buf = v as Pb
                     while (buf.more()) {
@@ -242,6 +273,13 @@ internal object TombstoneReader {
                 val lib = fr.file.substringAfterLast('/')
                 val fn = if (fr.fn.isNotBlank()) "${fr.fn.take(90)}+${fr.off}" else "pc 0x" + fr.relPc.toString(16)
                 appendLine("#%02d %s  (%s)".format(i, fn, lib))
+            }
+            if (fds.isNotEmpty()) {
+                appendLine()
+                appendLine("الملفات المفتوحة: ${fds.size}")
+                fds.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(10).forEach {
+                    appendLine("${it.value} × ${it.key.take(120)}")
+                }
             }
             if (logs.isNotEmpty()) {
                 appendLine()
