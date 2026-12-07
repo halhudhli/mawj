@@ -43,7 +43,7 @@ struct SearchView: View {
                 }
                 if searching { ProgressView().tint(p.accent).frame(maxWidth: .infinity).padding() }
                 if !searching && query.count >= 2 && results.isEmpty {
-                    EmptyState(symbol: "sparkle.magnifyingglass", title: "لا نتائج", detail: "تُجرّب كلمة أقصر أو الاسم بالإنجليزية.")
+                    EmptyState(symbol: "sparkle.magnifyingglass", title: "لا نتائج", detail: "يُقترح البحث بكلمة أقصر أو بالاسم الإنجليزي.")
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 14)], spacing: 18) {
                     ForEach(results) { m in

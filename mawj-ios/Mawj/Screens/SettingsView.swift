@@ -308,7 +308,7 @@ struct AdvancedView: View {
         List {
             Section {
                 Toggle("قارئ الأعطال", isOn: store.binding(.crashReader)).tint(p.accent)
-                Text("يُفعَّل أو يُوقَف من التشغيل التالي للتطبيق. تُحفظ آخر عشرة تقارير.").font(MawjFont.body(12)).foregroundStyle(p.muted)
+                Text("يسري التغيير من التشغيل التالي للتطبيق، وتُحفظ آخر عشرة تقارير.").font(MawjFont.body(12)).foregroundStyle(p.muted)
             }
             .listRowBackground(Color.clear.background(.ultraThinMaterial))
             Section("التقارير") {
