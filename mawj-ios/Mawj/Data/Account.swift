@@ -159,8 +159,8 @@ final class Account {
                 "position": p.positionMs, "duration": p.durationMs, "last_watched": p.updatedAt, "progress_key": key,
             ]
             if p.season > 0 { entry["season"] = p.season; entry["episode"] = p.episode }
-            _ = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_push_watch_progress", headers: auth(token),
-                                body: ["p_profile_id": 1, "p_entries": [entry], "p_origin_client_id": client])
+            let body: [String: Any] = ["p_profile_id": 1, "p_entries": [entry], "p_origin_client_id": client]
+            _ = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_push_watch_progress", headers: auth(token), body: body)
         }
     }
 

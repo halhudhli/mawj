@@ -25,9 +25,9 @@ struct HomeView: View {
                                detail: "تُضاف الإضافات من الإعدادات ← الإضافات، أو بتسجيل الدخول بحساب نوفيو.")
                 }
                 ForEach(Array(rows.enumerated()), id: \.element.key) { i, def in
-                    CatalogRow(def: def, onFirst: i == 0 ? { items in
+                    CatalogRow(def: def, isFirst: i == 0) { items in
                         if hero.isEmpty { hero = Array(items.filter { $0.background != nil }.prefix(6)) }
-                    } : nil)
+                    }
                 }
                 if !loaded { ForEach(0..<3, id: \.self) { _ in RowSkeleton() } }
             }
@@ -130,7 +130,8 @@ struct HeroCarousel: View {
 /// One catalog row; loads by itself when it scrolls into view.
 struct CatalogRow: View {
     let def: CatalogDef
-    var onFirst: (([MetaPreview]) -> Void)? = nil
+    var isFirst: Bool = false
+    var onFirst: ([MetaPreview]) -> Void = { _ in }
     @Environment(AppModel.self) private var model
     @State private var items: [MetaPreview] = []
     @State private var state = 0 // 0 loading, 1 done, 2 failed
@@ -162,7 +163,7 @@ struct CatalogRow: View {
             let list = await Addons.catalog(def)
             items = list
             state = list.isEmpty ? 2 : 1
-            onFirst?(list)
+            if isFirst { onFirst(list) }
         }
     }
 }

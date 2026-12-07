@@ -78,6 +78,9 @@ jobs:
             build 2>&1 | tee build.log | grep -E 'error:|warning: unre|BUILD (SUCCEEDED|FAILED)' | head -200
           app="$(find build/derived/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)"
           [ -n "$app" ] || { echo "No .app produced"; exit 1; }
+          echo "warnings: $(grep -c 'warning:' build.log || true)"
+          grep -E 'warning:' build.log | grep -v '/MPVKit/' | sed 's#.*/mawj-ios/##' | sort -u | head -40 || true
+          echo "bundle:"; ls "$app" | head -60; ls "$app/motion" | wc -l
           mkdir -p out/Payload
           ditto "$app" "out/Payload/$(basename "$app")"
           (cd out && zip -qry Mawj-Swift.ipa Payload)
