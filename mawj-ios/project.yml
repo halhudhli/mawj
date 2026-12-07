@@ -1,0 +1,72 @@
+# موج للآيفون والآيباد — the Swift app, built from scratch (separate from the Kotlin apps).
+# Generated into an Xcode project on the macOS runner with XcodeGen (no Mac needed here).
+name: MawjSwift
+options:
+  bundleIdPrefix: com.mawj
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: ar
+  createIntermediateGroups: true
+
+packages:
+  MPVKit:
+    path: ../MPVKit
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_BITCODE: NO
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    DEAD_CODE_STRIPPING: YES
+    SWIFT_COMPILATION_MODE: wholemodule
+
+targets:
+  Mawj:
+    type: application
+    platform: iOS
+    configFiles:
+      Debug: Config/Mawj.xcconfig
+      Release: Config/Mawj.xcconfig
+    sources:
+      - path: Mawj
+        excludes:
+          - "Resources/Info.plist"
+      # The same animated icons, world video and still as the Android apps (one copy in the repo).
+      - path: ../composeApp/src/commonMain/composeResources/files/motion
+        type: folder
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/files/worlds/sea.mp4
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/drawable/mawj_world_sea_still.webp
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/font/luxo_thmanyah.otf
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/font/luxo_thmanyahdisplay_bold.otf
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/font/luxo_thmanyahdisplay_regular.otf
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/font/luxo_cairo_regular.ttf
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/font/luxo_katibeh.ttf
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/font/mawj_swash.otf
+        buildPhase: resources
+      - path: ../iosApp/iosApp/SubtitleFonts
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mawj.swift
+        PRODUCT_NAME: Mawj
+        INFOPLIST_FILE: Mawj/Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO

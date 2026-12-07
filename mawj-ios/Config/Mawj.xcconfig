@@ -1,0 +1,6 @@
+// Filled by the build workflow from GitHub secrets (never committed with values).
+MAWJ_SUPA_URL =
+MAWJ_SUPA_KEY =
+MAWJ_TMDB_KEY =
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1

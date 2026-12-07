@@ -4,7 +4,7 @@ on:
   push:
     branches: [ "main" ]
     # Instructions for coding assistants only: no new release for them.
-    paths-ignore: [ "AGENTS.md", "tvApp/**", ".github/workflows/build-tv.yml", "design/**" ]
+    paths-ignore: [ "AGENTS.md", "tvApp/**", ".github/workflows/build-tv.yml", "design/**", "mawj-ios/**", ".github/workflows/build-ios-swift.yml" ]
   workflow_dispatch:
 
 concurrency:

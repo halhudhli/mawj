@@ -1,0 +1,150 @@
+import SwiftUI
+
+/// المصادر: every addon is asked by itself and its answers appear as they come, best first.
+struct StreamsView: View {
+    let pick: StreamPick
+    @Environment(Store.self) private var store
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+    @Environment(\.dismiss) private var dismiss
+    @State private var groups: [String: [Stream]] = [:]
+    @State private var order: [String] = []
+    @State private var pending: Set<String> = []
+    @State private var failed: Set<String> = []
+    @State private var filter: String? = nil
+
+    private var all: [Stream] {
+        order.flatMap { groups[$0] ?? [] }
+            .filter { s in filter.map { s.addonName == $0 } ?? true }
+            .sorted { a, b in
+                if a.cached != b.cached { return a.cached }
+                if a.quality != b.quality { return a.quality > b.quality }
+                if (a.dolbyVision || a.hdr) != (b.dolbyVision || b.hdr) { return a.dolbyVision || a.hdr }
+                return a.sizeBytes > b.sizeBytes
+            }
+            .filter { $0.source != "CAM" }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    header
+                    if order.count > 1 { addonFilter }
+                    let list = all
+                    if list.isEmpty && pending.isEmpty {
+                        EmptyState(symbol: "antenna.radiowaves.left.and.right.slash", title: "لا توجد مصادر",
+                                   detail: failed.isEmpty ? "لم تُرجع الإضافات أي رابط مباشر لهذا العمل." : "تعذّر الوصول إلى بعض الإضافات.")
+                    }
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                        Button { play(s) } label: { row(s, best: i == 0 && store.feature(.bestSource) && filter == nil) }
+                            .buttonStyle(PressStyle())
+                            .riseIn(delay: min(0.25, Double(i) * 0.02))
+                    }
+                    if !pending.isEmpty {
+                        HStack(spacing: 10) {
+                            ProgressView().tint(p.accent)
+                            Text("يُبحث في \(pending.count) من الإضافات…").font(MawjFont.body(13)).foregroundStyle(p.muted)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                    }
+                }
+                .padding(16)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("إغلاق")
+                }
+            }
+            .toolbarBackground(.hidden, for: .navigationBar)
+        }
+        .task { await load() }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("المصادر").font(MawjFont.title(26)).foregroundStyle(p.ink)
+            Text(pick.episode.map { "\(pick.meta.name) · \($0.code)" } ?? pick.meta.name)
+                .font(MawjFont.body(14)).foregroundStyle(p.muted).lineLimit(1)
+        }
+    }
+
+    private var addonFilter: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                filterChip(nil, "الكل")
+                ForEach(order, id: \.self) { filterChip($0, $0) }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func filterChip(_ value: String?, _ title: String) -> some View {
+        let on = filter == value
+        return Button { withAnimation(.spring(response: 0.3)) { filter = value } } label: {
+            Text(title).font(MawjFont.body(13)).foregroundStyle(on ? p.onAccent : p.ink)
+                .padding(.horizontal, 14).frame(minHeight: 40)
+                .background(on ? AnyShapeStyle(p.accent) : AnyShapeStyle(p.ink.opacity(0.07)), in: Capsule())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private func row(_ s: Stream, best: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                if best { Chip(text: "✦ الأفضل", strong: true) }
+                if let q = s.qualityLabel { Chip(text: q, strong: !best && s.quality >= 2160) }
+                if let h = s.hdrLabel { Chip(text: h) }
+                if s.cached { Chip(text: "⚡ فوري") }
+                Spacer()
+                Text(s.addonName).font(MawjFont.body(11)).foregroundStyle(p.muted).lineLimit(1)
+            }
+            Text(s.releaseLine).font(MawjFont.body(14).weight(.semibold)).foregroundStyle(p.ink).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                if let size = s.sizeLabel { Label(size, systemImage: "internaldrive") }
+                if let a = s.audio { Label(a, systemImage: "speaker.wave.2") }
+                if let seeds = s.seeders { Label("\(seeds)", systemImage: "person.2") }
+            }
+            .font(MawjFont.body(11))
+            .foregroundStyle(p.muted)
+            if let f = s.file { Text(f).font(.system(size: 10, design: .monospaced)).foregroundStyle(p.muted.opacity(0.8)).lineLimit(1) }
+        }
+        .padding(14)
+        .mawjGlass(radius: 18, tint: best ? p.accent : nil)
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private func load() async {
+        let addons = await Addons.streamAddons(type: pick.meta.type, videoId: pick.videoId, urls: store.addonUrls)
+        pending = Set(addons.map(\.name))
+        await withTaskGroup(of: Void.self) { group in
+            for a in addons {
+                group.addTask {
+                    let got = await Addons.streams(from: a, type: pick.meta.type, videoId: pick.videoId)
+                    await MainActor.run {
+                        pending.remove(a.name)
+                        if let got, !got.isEmpty {
+                            withAnimation(.spring(response: 0.4)) {
+                                groups[a.name] = got
+                                if !order.contains(a.name) { order.append(a.name) }
+                            }
+                        } else if got == nil {
+                            failed.insert(a.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func play(_ s: Stream) {
+        Haptic.tap(store)
+        store.rememberSource(pick.meta.id, s)
+        let start = store.position(for: pick.videoId)
+        let req = PlayRequest(meta: pick.meta, videoId: pick.videoId, episode: pick.episode, stream: s, startMs: start, next: pick.next)
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { model.playing = req }
+    }
+}

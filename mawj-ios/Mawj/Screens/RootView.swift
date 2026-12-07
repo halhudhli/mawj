@@ -1,0 +1,189 @@
+import SwiftUI
+
+/// The shell: the world behind everything, the tabs (a floating glass bar on iPhone, a glass rail
+/// on the start side on iPad), the streams sheet and the player.
+struct RootView: View {
+    @Environment(Store.self) private var store
+    @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var padLayout: Bool {
+        switch store.layout {
+        case .phone: false
+        case .pad: true
+        case .auto: sizeClass == .regular
+        }
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        let palette = currentWorld(store).palette
+        ZStack {
+            MawjBackground()
+            if padLayout {
+                HStack(spacing: 0) {
+                    TabRail()
+                    tabs
+                }
+            } else {
+                tabs
+                    .safeAreaInset(edge: .bottom) { TabBar().padding(.bottom, 2) }
+            }
+            if let toast = model.toast {
+                VStack {
+                    Spacer()
+                    Text(toast).font(MawjFont.body(14)).foregroundStyle(palette.ink)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .mawjGlassCapsule(interactive: false)
+                        .padding(.bottom, padLayout ? 30 : 96)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.toast)
+        .environment(\.mawj, palette)
+        .tint(palette.accent)
+        .preferredColorScheme(palette.light ? .light : .dark)
+        .sheet(item: $model.picking) { pick in
+            StreamsView(pick: pick)
+                .environment(\.mawj, palette)
+                .presentationDetents([.medium, .large])
+                .presentationBackground(.ultraThinMaterial)
+                .presentationCornerRadius(28)
+        }
+        .fullScreenCover(item: $model.playing) { req in
+            PlayerScreen(request: req)
+                .environment(\.mawj, palette)
+        }
+    }
+
+    private var tabs: some View {
+        ZStack {
+            ForEach(Tab.allCases) { tab in
+                NavigationStack(path: model.path(tab)) {
+                    page(tab)
+                        .navigationDestination(for: Route.self) { route in destination(route) }
+                }
+                .opacity(model.tab == tab ? 1 : 0)
+                .allowsHitTesting(model.tab == tab)
+                .accessibilityHidden(model.tab != tab)
+            }
+        }
+    }
+
+    @ViewBuilder private func page(_ tab: Tab) -> some View {
+        switch tab {
+        case .home: HomeView(type: nil)
+        case .movies: HomeView(type: "movie")
+        case .series: HomeView(type: "series")
+        case .search: SearchView()
+        case .library: LibraryView()
+        case .settings: SettingsView()
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: Route) -> some View {
+        switch route {
+        case .detail(let m): DetailView(preview: m)
+        case .catalog(let c): CatalogView(def: c)
+        case .addons: AddonsView()
+        case .features: FeaturesView()
+        case .advanced: AdvancedView()
+        case .account: AccountView()
+        }
+    }
+}
+
+/// iPhone: a floating glass capsule with the animated icons.
+struct TabBar: View {
+    @Environment(Store.self) private var store
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+    @Namespace private var glow
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Tab.allCases) { tab in
+                let on = model.tab == tab
+                Button {
+                    Haptic.tap(store)
+                    if on { model.paths[tab] = NavigationPath() } else { model.tab = tab }
+                } label: {
+                    VStack(spacing: 3) {
+                        icon(tab, on: on, size: 22)
+                        Text(tab.title).font(MawjFont.body(10)).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(on ? p.accent : p.muted)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background {
+                        if on {
+                            Capsule().fill(p.accent.opacity(0.14)).matchedGeometryEffect(id: "pill", in: glow)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(6)
+        .mawjGlass(radius: 30, interactive: true)
+        .padding(.horizontal, 14)
+        .animation(.spring(response: 0.38, dampingFraction: 0.8), value: model.tab)
+    }
+
+    @ViewBuilder private func icon(_ tab: Tab, on: Bool, size: CGFloat) -> some View {
+        if store.feature(.animatedIcons) {
+            MotionIcon(name: tab.motion, tint: on ? p.accent : p.muted, size: size, playKey: on, active: on)
+        } else {
+            Image(systemName: tab.symbol).font(.system(size: size * 0.8, weight: .medium)).frame(width: size, height: size)
+        }
+    }
+}
+
+/// iPad: a glass rail on the start side, with the Mawj mark at the top.
+struct TabRail: View {
+    @Environment(Store.self) private var store
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("موج").font(MawjFont.logo(30)).foregroundStyle(p.accent).padding(.top, 18).padding(.bottom, 8)
+                .accessibilityHidden(true)
+            ForEach(Tab.allCases) { tab in
+                let on = model.tab == tab
+                Button {
+                    Haptic.tap(store)
+                    if on { model.paths[tab] = NavigationPath() } else { model.tab = tab }
+                } label: {
+                    VStack(spacing: 4) {
+                        Group {
+                            if store.feature(.animatedIcons) {
+                                MotionIcon(name: tab.motion, tint: on ? p.accent : p.muted, size: 26, playKey: on, active: on)
+                            } else {
+                                Image(systemName: tab.symbol).font(.system(size: 21, weight: .medium)).frame(width: 26, height: 26)
+                            }
+                        }
+                        Text(tab.title).font(MawjFont.body(11)).lineLimit(1)
+                    }
+                    .foregroundStyle(on ? p.accent : p.muted)
+                    .frame(width: 76, height: 64)
+                    .background(on ? p.accent.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+        .frame(width: 92)
+        .frame(maxHeight: .infinity)
+        .mawjGlass(radius: 28)
+        .padding(.vertical, 12)
+        .padding(.leading, 10)
+        .animation(.spring(response: 0.38, dampingFraction: 0.8), value: model.tab)
+    }
+}

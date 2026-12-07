@@ -1,0 +1,159 @@
+import AVFoundation
+import SwiftUI
+import UIKit
+
+@main
+struct MawjApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var store = Store()
+    @State private var account = Account()
+    @State private var model = AppModel()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(store)
+                .environment(account)
+                .environment(model)
+                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.locale, Locale(identifier: "ar"))
+                .task {
+                    account.attach(store)
+                    CrashLog.shared.start(enabled: store.feature(.crashReader))
+                    await account.syncNow()
+                }
+                .onOpenURL { url in model.open(url, store: store) }
+        }
+        .onChange(of: phase) { _, now in
+            if now == .active { Task { await account.syncNow() } }
+        }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    /// iPhone pages stay upright; the iPad turns freely. The player turns the iPhone to landscape.
+    static var defaultMask: UIInterfaceOrientationMask {
+        UIDevice.current.userInterfaceIdiom == .phone ? .portrait : .all
+    }
+    static var orientationLock: UIInterfaceOrientationMask = UIDevice.current.userInterfaceIdiom == .phone ? .portrait : .all
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        return true
+    }
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        AppDelegate.orientationLock
+    }
+
+    /// Turns the screen (iPhone only; the iPad keeps whatever way it is held).
+    @MainActor static func lock(_ mask: UIInterfaceOrientationMask) {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        orientationLock = mask
+        for scene in UIApplication.shared.connectedScenes {
+            guard let ws = scene as? UIWindowScene else { continue }
+            ws.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+            ws.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
+    }
+}
+
+enum Tab: String, CaseIterable, Identifiable {
+    case home, movies, series, search, library, settings
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .home: "الرئيسية"
+        case .movies: "أفلام"
+        case .series: "مسلسلات"
+        case .search: "البحث"
+        case .library: "المكتبة"
+        case .settings: "الإعدادات"
+        }
+    }
+
+    var motion: String {
+        switch self {
+        case .home: "home-write"
+        case .movies: "clapperboard-clap"
+        case .series: "tv-channel"
+        case .search: "search-scan"
+        case .library: "book-open-turn"
+        case .settings: "sliders-move"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .home: "house"
+        case .movies: "film"
+        case .series: "tv"
+        case .search: "magnifyingglass"
+        case .library: "books.vertical"
+        case .settings: "slider.horizontal.3"
+        }
+    }
+}
+
+enum Route: Hashable {
+    case detail(MetaPreview)
+    case catalog(CatalogDef)
+    case addons
+    case features
+    case advanced
+    case account
+}
+
+/// App-wide navigation state: the tab, each tab's path, and the player.
+@MainActor
+@Observable
+final class AppModel {
+    var tab: Tab = .home
+    var paths: [Tab: NavigationPath] = [:]
+    var playing: PlayRequest?
+    /// Streams sheet for a title/episode.
+    var picking: StreamPick?
+    var toast: String?
+
+    func path(_ tab: Tab) -> Binding<NavigationPath> {
+        Binding(get: { self.paths[tab] ?? NavigationPath() }, set: { self.paths[tab] = $0 })
+    }
+
+    func push(_ route: Route) {
+        var p = paths[tab] ?? NavigationPath()
+        p.append(route)
+        paths[tab] = p
+    }
+
+    func show(_ message: String) {
+        toast = message
+        let current = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
+            if self?.toast == current { self?.toast = nil }
+        }
+    }
+
+    /// mawj://addon?url=… and stremio://…/manifest.json links add an addon.
+    func open(_ url: URL, store: Store) {
+        if url.scheme == "stremio" {
+            if store.addAddon(url.absoluteString) { show("أُضيفت الإضافة.") }
+            return
+        }
+        if url.host == "addon", let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let target = comps.queryItems?.first(where: { $0.name == "url" })?.value {
+            if store.addAddon(target) { show("أُضيفت الإضافة.") }
+        }
+    }
+}
+
+struct StreamPick: Identifiable, Hashable {
+    let id = UUID()
+    let meta: MetaPreview
+    let episode: Episode?
+    let next: Episode?
+
+    var videoId: String { episode?.id ?? meta.id }
+}

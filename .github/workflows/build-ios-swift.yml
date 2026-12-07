@@ -1,0 +1,116 @@
+name: Build Mawj Swift (iPhone and iPad)
+
+# نسخة سويفت الجديدة للآيفون والآيباد: ملف IPA بدون توقيع، يوقّعه SideStore على الجهاز.
+# Separate from the Kotlin IPA: its own bundle id (com.mawj.swift) and its own release «iphone-swift».
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mawj-ios/**'
+      - '.github/workflows/build-ios-swift.yml'
+
+concurrency:
+  group: build-ios-swift-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apple toolchain
+        run: |
+          xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          [ -n "$xcode" ] || xcode="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          brew install xcodegen >/dev/null
+
+      - name: MPVKit (the video player)
+        run: |
+          rev=bfeb6fcfa2bd5081a9666ae5bb42b50e6c1537e8
+          git init -q MPVKit
+          git -C MPVKit remote add origin https://github.com/luqmanfadlli/MPVKit.git
+          git -C MPVKit fetch -q --depth 1 origin "$rev"
+          git -C MPVKit checkout -q FETCH_HEAD
+
+      - name: Configuration from secrets
+        env:
+          SUPA_URL_SECRET: ${{ secrets.NUVIO_SUPABASE_URL }}
+          SUPA_KEY_SECRET: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          TMDB_SECRET: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          url="${SUPA_URL_SECRET:-$(grep -o 'NUVIO_SUPABASE_URL", "[^"]*' composeApp/build.gradle.kts | sed 's/.*"//')}"
+          key="${SUPA_KEY_SECRET:-$(grep -o 'NUVIO_SUPABASE_ANON_KEY", "[^"]*' composeApp/build.gradle.kts | sed 's/.*"//')}"
+          echo "account url length ${#url}, key length ${#key}, tmdb key length ${#TMDB_SECRET}"
+          # In .xcconfig files «//» starts a comment, so it is written as «/$()/».
+          {
+            echo "MAWJ_SUPA_URL = ${url//\/\//\/\$()\/}"
+            echo "MAWJ_SUPA_KEY = ${key}"
+            echo "MAWJ_TMDB_KEY = ${TMDB_SECRET}"
+            echo "MARKETING_VERSION = 1.0.${{ github.run_number }}"
+            echo "CURRENT_PROJECT_VERSION = ${{ github.run_number }}"
+          } > mawj-ios/Config/Mawj.xcconfig
+
+      - name: Generate the Xcode project
+        working-directory: mawj-ios
+        run: xcodegen generate
+
+      - name: Build unsigned IPA
+        working-directory: mawj-ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MawjSwift.xcodeproj \
+            -scheme Mawj \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            build 2>&1 | tee build.log | grep -E 'error:|warning: unre|BUILD (SUCCEEDED|FAILED)' | head -200
+          app="$(find build/derived/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)"
+          [ -n "$app" ] || { echo "No .app produced"; exit 1; }
+          mkdir -p out/Payload
+          ditto "$app" "out/Payload/$(basename "$app")"
+          (cd out && zip -qry Mawj-Swift.ipa Payload)
+          ls -la out/Mawj-Swift.ipa
+
+      - name: Report compile errors
+        if: failure()
+        working-directory: mawj-ios
+        run: |
+          grep -E 'error: ' build.log | sed 's#.*/mawj-ios/##' | sort -u | head -90 > errs.txt || true
+          split -l 6 errs.txt errpart_ || true
+          for f in errpart_*; do
+            [ -s "$f" ] && echo "::error::$(sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g' "$f")"
+          done
+          true
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-build-log
+          path: mawj-ios/build.log
+          retention-days: 5
+
+      - name: Publish to the «iphone-swift» release
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="موج ✦ (سويفت) للآيفون والآيباد — الإصدار 1.0.${{ github.run_number }}. ملف بدون توقيع، يُثبَّت عبر SideStore."
+          if gh release view iphone-swift >/dev/null 2>&1; then
+            gh release upload iphone-swift mawj-ios/out/Mawj-Swift.ipa --clobber
+            gh release edit iphone-swift --title "موج ✦ سويفت للآيفون والآيباد" --notes "${notes}" --prerelease
+          else
+            gh release create iphone-swift mawj-ios/out/Mawj-Swift.ipa --title "موج ✦ سويفت للآيفون والآيباد" --notes "${notes}" --prerelease --target "${{ github.sha }}"
+          fi

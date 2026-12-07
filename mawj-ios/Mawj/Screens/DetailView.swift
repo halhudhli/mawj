@@ -1,0 +1,240 @@
+import SwiftUI
+
+/// A title's page: the backdrop, the play button (continue or start), save, seasons and episodes, cast.
+struct DetailView: View {
+    let preview: MetaPreview
+    @Environment(Store.self) private var store
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+    @Environment(\.horizontalSizeClass) private var size
+    @State private var meta: Meta?
+    @State private var failed = false
+    @State private var season = 1
+    @State private var expanded = false
+
+    private var m: MetaPreview { meta?.preview ?? preview }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                backdrop
+                VStack(alignment: .leading, spacing: 16) {
+                    actions
+                    if let d = m.description {
+                        Text(d).font(MawjFont.body(15)).foregroundStyle(p.ink.opacity(0.9))
+                            .lineLimit(expanded ? nil : 4)
+                            .lineSpacing(4)
+                            .onTapGesture { withAnimation(.easeInOut) { expanded.toggle() } }
+                    }
+                    if let meta, !meta.cast.isEmpty || !meta.directors.isEmpty { people(meta) }
+                    if let meta, m.isSeries, !meta.videos.isEmpty { episodes(meta) }
+                    if failed && meta == nil {
+                        ErrorState(message: "تعذّر جلب تفاصيل العمل.") { Task { await load() } }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .padding(.bottom, 40)
+        }
+        .ignoresSafeArea(edges: .top)
+        .scrollIndicators(.hidden)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { Haptic.tap(store); store.toggleLibrary(m) } label: {
+                    Image(systemName: store.inLibrary(m.id) ? "bookmark.fill" : "bookmark")
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .accessibilityLabel(store.inLibrary(m.id) ? "إزالة من قائمتي" : "حفظ في قائمتي")
+            }
+        }
+        .task { await load() }
+    }
+
+    private var backdrop: some View {
+        let h: CGFloat = size == .regular ? 520 : 420
+        return ZStack(alignment: .bottomLeading) {
+            RemoteImage(url: m.background ?? m.poster)
+                .frame(height: h)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .overlay {
+                    LinearGradient(stops: [.init(color: .clear, location: 0.35),
+                                           .init(color: p.background.opacity(0.7), location: 0.75),
+                                           .init(color: p.background, location: 1)], startPoint: .top, endPoint: .bottom)
+                }
+            VStack(alignment: .leading, spacing: 10) {
+                if let logo = m.logo {
+                    RemoteImage(url: logo, contentMode: .fit).frame(maxWidth: 280, maxHeight: 100, alignment: .leading)
+                } else {
+                    Text(m.name).font(MawjFont.title(34)).foregroundStyle(p.ink).lineLimit(3)
+                }
+                HStack(spacing: 10) {
+                    if let r = m.rating { Label(r, systemImage: "moon.stars.fill").foregroundStyle(p.accent) }
+                    if let y = m.year { Text(y) }
+                    if let rt = meta?.runtime { Text(rt) }
+                }
+                .font(MawjFont.body(14))
+                .foregroundStyle(p.muted)
+                if !m.genres.isEmpty {
+                    HStack(spacing: 6) { ForEach(m.genres.prefix(4), id: \.self) { Chip(text: $0) } }
+                }
+            }
+            .padding(.horizontal, 20)
+            .riseIn()
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
+            let resume = store.progress(for: m.id)
+            GoldButton(title: resume != nil ? "متابعة" : "تشغيل") { play(resume) }
+            if let resume {
+                VStack(alignment: .leading, spacing: 4) {
+                    if resume.season > 0 { Text("م\(resume.season) · ح\(resume.episode)").font(MawjFont.body(12)).foregroundStyle(p.ink) }
+                    ProgressView(value: resume.fraction).tint(p.accent).frame(width: 90)
+                    Text(resume.remainingLabel).font(MawjFont.body(11)).foregroundStyle(p.muted)
+                }
+            }
+            Spacer()
+            GlassIconButton(symbol: store.inLibrary(m.id) ? "bookmark.fill" : "plus", label: "قائمتي", active: store.inLibrary(m.id)) {
+                store.toggleLibrary(m)
+            }
+        }
+    }
+
+    private func people(_ meta: Meta) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(text: "طاقم العمل")
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(meta.directors, id: \.self) { person($0, role: "إخراج") }
+                    ForEach(meta.cast.prefix(14), id: \.self) { person($0, role: nil) }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func person(_ name: String, role: String?) -> some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().fill(p.card)
+                Text(String(name.prefix(1))).font(MawjFont.heading(22)).foregroundStyle(p.accent)
+            }
+            .frame(width: 58, height: 58)
+            .overlay(Circle().strokeBorder(p.accent.opacity(0.35), lineWidth: 1))
+            Text(name).font(MawjFont.body(11)).foregroundStyle(p.ink).lineLimit(2).multilineTextAlignment(.center)
+            if let role { Text(role).font(MawjFont.body(10)).foregroundStyle(p.muted) }
+        }
+        .frame(width: 78)
+    }
+
+    private func episodes(_ meta: Meta) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: "الحلقات")
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(meta.seasons, id: \.self) { s in
+                        let on = s == season
+                        Button { withAnimation(.spring(response: 0.35)) { season = s } } label: {
+                            Text(s == 0 ? "إضافات" : "الموسم \(s)")
+                                .font(MawjFont.body(14).weight(on ? .bold : .regular))
+                                .foregroundStyle(on ? p.onAccent : p.ink)
+                                .padding(.horizontal, 16).frame(minHeight: 44)
+                                .background(on ? AnyShapeStyle(p.accent) : AnyShapeStyle(Color.clear), in: Capsule())
+                        }
+                        .buttonStyle(PressStyle())
+                        .mawjGlassCapsule(interactive: !on)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            let list = meta.videos.filter { $0.season == season }
+            LazyVStack(spacing: 10) {
+                ForEach(Array(list.enumerated()), id: \.element.id) { i, ep in
+                    Button { pick(ep, in: meta) } label: { episodeRow(ep) }
+                        .buttonStyle(PressStyle())
+                        .contextMenu {
+                            Button(store.isWatched(ep.id) ? "تعليم كغير مشاهدة" : "تعليم كمشاهدة", systemImage: "eye") {
+                                store.toggleWatched(ep.id)
+                            }
+                        }
+                        .riseIn(delay: min(0.3, Double(i) * 0.03))
+                }
+            }
+        }
+    }
+
+    private func episodeRow(_ ep: Episode) -> some View {
+        let watched = store.isWatched(ep.id)
+        let pos = store.position(for: ep.id)
+        return HStack(spacing: 12) {
+            ZStack(alignment: .bottomLeading) {
+                RemoteImage(url: ep.thumbnail ?? m.background)
+                    .frame(width: 136, height: 77)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                if watched {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(p.accent).padding(6)
+                        .background(.black.opacity(0.4), in: Circle()).padding(4)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(ep.code).font(MawjFont.body(11)).foregroundStyle(p.accent)
+                Text(ep.title.isEmpty ? "الحلقة \(ep.number)" : ep.title).font(MawjFont.body(14).weight(.semibold))
+                    .foregroundStyle(p.ink).lineLimit(2)
+                if let o = ep.overview { Text(o).font(MawjFont.body(12)).foregroundStyle(p.muted).lineLimit(2) }
+                if pos > 0 && !watched { ProgressView(value: min(1, Double(pos) / 2_700_000)).tint(p.accent) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(8)
+        .mawjGlass(radius: 18)
+        .opacity(watched ? 0.7 : 1)
+    }
+
+    private func load() async {
+        failed = false
+        guard let got = await Addons.meta(type: preview.type, id: preview.id, urls: store.addonUrls) else {
+            failed = true
+            return
+        }
+        meta = got
+        if let r = store.progress(for: preview.id), r.season > 0 { season = r.season }
+        else { season = got.seasons.first ?? 1 }
+    }
+
+    private func next(after ep: Episode, in meta: Meta) -> Episode? {
+        guard let i = meta.videos.firstIndex(of: ep), i + 1 < meta.videos.count else { return nil }
+        let n = meta.videos[i + 1]
+        return n.season == 0 && ep.season != 0 ? nil : n
+    }
+
+    private func pick(_ ep: Episode, in meta: Meta) {
+        Haptic.tap(store)
+        model.picking = StreamPick(meta: m, episode: ep, next: next(after: ep, in: meta))
+    }
+
+    private func play(_ resume: Progress?) {
+        Haptic.tap(store)
+        if let resume {
+            let ep = meta?.videos.first { $0.id == resume.videoId }
+                ?? (resume.season > 0 ? Episode(id: resume.videoId, season: resume.season, number: resume.episode, title: resume.episodeTitle ?? "") : nil)
+            if let src = store.rememberedSource(m.id) {
+                model.playing = PlayRequest(meta: m, videoId: resume.videoId, episode: ep, stream: src, startMs: resume.positionMs,
+                                            next: ep.flatMap { e in meta.flatMap { next(after: e, in: $0) } })
+            } else {
+                model.picking = StreamPick(meta: m, episode: ep, next: ep.flatMap { e in meta.flatMap { next(after: e, in: $0) } })
+            }
+            return
+        }
+        if m.isSeries, let meta {
+            let first = meta.videos.first { $0.season == (meta.seasons.first ?? 1) && !store.isWatched($0.id) }
+                ?? meta.videos.first { $0.season > 0 } ?? meta.videos.first
+            if let first { pick(first, in: meta) }
+        } else {
+            model.picking = StreamPick(meta: m, episode: nil, next: nil)
+        }
+    }
+}

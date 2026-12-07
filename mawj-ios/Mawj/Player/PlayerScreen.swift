@@ -1,0 +1,639 @@
+import Combine
+import SwiftUI
+import UIKit
+
+/// Drives one playback: the mpv controller, its polled state, progress saving and the next episode.
+@MainActor
+@Observable
+final class PlayerModel: PlayerSystemControlHandler {
+    let vc = MPVPlayerViewController()
+    var request: PlayRequest
+    var loading = true
+    var playing = false
+    var ended = false
+    var position: Int64 = 0
+    var duration: Int64 = 0
+    var buffered: Int64 = 0
+    var error = ""
+    var speed: Float = 1
+    var audioTracks: [TrackInfo] = []
+    var subtitleTracks: [TrackInfo] = []
+    var addonSubtitles: [Subtitle] = []
+    var subDelay: Double = 0
+    var zoomFill = false
+    var nextCountdown: Int? = nil
+    var scrubbing = false
+
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var lastSaved = Date.distantPast
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var autoSubPicked = false
+    @ObservationIgnored weak var store: Store?
+    @ObservationIgnored weak var account: Account?
+    @ObservationIgnored private var countdownTask: Task<Void, Never>?
+
+    init(request: PlayRequest) {
+        self.request = request
+    }
+
+    // MARK: lifecycle
+
+    func start(store: Store, account: Account) {
+        guard !started else { return }
+        started = true
+        self.store = store
+        self.account = account
+        vc.loadViewIfNeeded()
+        vc.systemControlHandler = self
+        if !store.feature(.hardwareDecode) {
+            vc.setStringProperty("hwdec", "no")
+        }
+        subDelay = store.subDelay(request.meta.id)
+        applySubtitleLook()
+        load(request)
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        Task { await fetchAddonSubtitles() }
+    }
+
+    private func load(_ req: PlayRequest) {
+        let startSec = Double(req.startMs) / 1000
+        vc.setStringProperty("start", startSec > 5 ? String(format: "%.1f", startSec) : "none")
+        vc.loadFile(req.stream.url, requestHeaders: req.stream.headers)
+        vc.updateNowPlayingMetadata(title: req.meta.name, subtitle: req.episode.map { "\($0.code) · \($0.title)" },
+                                    artworkUrl: req.meta.background ?? req.meta.poster)
+        if let store, !store.preferredAudio.isEmpty {
+            vc.applyAudioLanguagePreferences([store.preferredAudio])
+        }
+        autoSubPicked = false
+        ended = false
+        loading = true
+    }
+
+    func stop() {
+        save(force: true)
+        countdownTask?.cancel()
+        timer?.invalidate()
+        timer = nil
+        vc.systemControlHandler = nil
+        vc.clearNowPlayingInfo()
+        vc.destroyPlayer()
+    }
+
+    private func tick() {
+        vc.refreshPlaybackState()
+        loading = vc.isPlayerLoading
+        playing = vc.isPlayerPlaying
+        if !scrubbing { position = vc.positionMs }
+        duration = vc.durationMs
+        buffered = vc.bufferedMs
+        error = vc.currentErrorMessage
+        speed = vc.currentSpeed
+        if audioTracks.count != vc.audioTracks.count || audioTracks.map(\.selected) != vc.audioTracks.map(\.selected) { audioTracks = vc.audioTracks }
+        if subtitleTracks.count != vc.subtitleTracks.count || subtitleTracks.map(\.selected) != vc.subtitleTracks.map(\.selected) { subtitleTracks = vc.subtitleTracks }
+        pickArabicIfNeeded()
+        if Date().timeIntervalSince(lastSaved) > 15 && playing { save() }
+        if vc.isPlayerEnded && !ended {
+            ended = true
+            save(force: true)
+            startNextCountdown()
+        }
+    }
+
+    // MARK: progress
+
+    func save(force: Bool = false) {
+        guard let store, duration > 0, position > 0 else { return }
+        lastSaved = Date()
+        let p = Progress(meta: request.meta, videoId: request.videoId, season: request.episode?.season ?? 0,
+                         episode: request.episode?.number ?? 0, episodeTitle: request.episode?.title,
+                         positionMs: ended ? duration : position, durationMs: duration, updatedAt: Date().millis)
+        store.saveProgress(p)
+        if force { account?.pushProgress(p) }
+    }
+
+    // Remote commands: save on pause, then let the controller act.
+    nonisolated func handleSetPlaying(playing: Bool) -> Bool {
+        if !playing { Task { @MainActor in self.save(force: true) } }
+        return false
+    }
+    nonisolated func handleSeekTo(positionMs: Int64) -> Bool { false }
+    nonisolated func handleSeekBy(offsetMs: Int64) -> Bool { false }
+
+    // MARK: controls
+
+    func togglePlay() {
+        if playing { vc.pausePlayback(); save(force: true) } else { vc.playPlayback() }
+        playing.toggle()
+    }
+
+    func seek(by seconds: Int) { vc.seekByMs(Int64(seconds) * 1000) }
+    func seek(to ms: Int64) { vc.seekToMs(ms); position = ms }
+
+    func setSpeed(_ s: Float) { vc.setSpeed(s); speed = s }
+
+    func toggleZoom() {
+        zoomFill.toggle()
+        vc.setResize(zoomFill ? 2 : 0)
+    }
+
+    func selectAudio(_ t: TrackInfo) { vc.selectAudio(t.id) }
+
+    func selectSubtitle(_ t: TrackInfo?) {
+        autoSubPicked = true
+        vc.selectSubtitle(t?.id ?? -1)
+    }
+
+    func addSubtitle(_ s: Subtitle) {
+        autoSubPicked = true
+        vc.addSubtitleUrl(s.url)
+    }
+
+    func changeDelay(_ delta: Double) {
+        subDelay = (subDelay + delta * 10).rounded() / 10
+        vc.setSubtitleDelayMs(Int(subDelay * 1000))
+        store?.saveSubDelay(request.meta.id, subDelay)
+    }
+
+    func applySubtitleLook() {
+        let size = Float(46 * (store?.subtitleSize ?? 1))
+        vc.applySubtitleStyle(textColor: "#FFFFFFFF", backgroundColor: "#00000000", outlineColor: "#E6000000",
+                              outlineSize: 2.2, shadowOffset: 1.2, bold: true, fontSize: size, subPos: 96, stripSdh: false)
+        vc.setSubtitleDelayMs(Int(subDelay * 1000))
+    }
+
+    private func fetchAddonSubtitles() async {
+        guard let store else { return }
+        let list = await Addons.subtitles(type: request.meta.type, videoId: request.videoId, urls: store.addonUrls)
+        let pref = store.preferredSubtitle
+        addonSubtitles = list.sorted { a, b in
+            let pa = a.lang.lowercased().hasPrefix(pref), pb = b.lang.lowercased().hasPrefix(pref)
+            return pa != pb ? pa : a.label < b.label
+        }
+    }
+
+    /// «الترجمة العربية أولاً»: once tracks are known, an Arabic track (or the first Arabic addon
+    /// subtitle) is turned on by itself.
+    private func pickArabicIfNeeded() {
+        guard !autoSubPicked, let store, store.feature(.arabicSubtitlesFirst), !loading, duration > 0 else { return }
+        let pref = store.preferredSubtitle
+        func isPref(_ lang: String) -> Bool {
+            let l = lang.lowercased()
+            return l.hasPrefix(pref) || (pref == "ar" && (l.hasPrefix("ara") || l.contains("arab")))
+        }
+        if let t = subtitleTracks.first(where: { isPref($0.lang) || isPref($0.title) }) {
+            if !t.selected { vc.selectSubtitle(t.id) }
+            autoSubPicked = true
+        } else if let s = addonSubtitles.first(where: { isPref($0.lang) }) {
+            vc.addSubtitleUrl(s.url)
+            autoSubPicked = true
+        } else if position > 20_000 {
+            autoSubPicked = true
+        }
+    }
+
+    // MARK: next episode
+
+    private func startNextCountdown() {
+        guard let store, store.feature(.autoNext), request.next != nil else { return }
+        countdownTask?.cancel()
+        countdownTask = Task { [weak self] in
+            for n in stride(from: 8, through: 1, by: -1) {
+                self?.nextCountdown = n
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { self?.nextCountdown = nil; return }
+            }
+            self?.nextCountdown = nil
+            await self?.playNext()
+        }
+    }
+
+    func cancelNext() {
+        countdownTask?.cancel()
+        nextCountdown = nil
+    }
+
+    func playNext() async {
+        guard let store, let next = request.next else { return }
+        countdownTask?.cancel()
+        nextCountdown = nil
+        loading = true
+        let addons = await Addons.streamAddons(type: request.meta.type, videoId: next.id, urls: store.addonUrls)
+        var candidates: [Stream] = []
+        // The same addon first (same release group across episodes), then the others.
+        let same = request.stream.addonName
+        let ordered = addons.filter { $0.name == same } + addons.filter { $0.name != same }
+        for a in ordered {
+            if let list = await Addons.streams(from: a, type: request.meta.type, videoId: next.id), !list.isEmpty {
+                candidates += list
+                if a.name == request.stream.addonName { break }
+            }
+        }
+        let pick = candidates.first { $0.bingeGroup != nil && $0.bingeGroup == request.stream.bingeGroup }
+            ?? candidates.filter { $0.addonName == request.stream.addonName }.max { $0.quality < $1.quality }
+            ?? candidates.max { $0.quality < $1.quality }
+        guard let pick else { loading = false; return }
+        let meta = await Addons.meta(type: request.meta.type, id: request.meta.id, urls: store.addonUrls)
+        var after: Episode? = nil
+        if let vids = meta?.videos, let i = vids.firstIndex(where: { $0.id == next.id }), i + 1 < vids.count { after = vids[i + 1] }
+        store.rememberSource(request.meta.id, pick)
+        request = PlayRequest(meta: request.meta, videoId: next.id, episode: next, stream: pick, startMs: store.position(for: next.id), next: after)
+        position = 0
+        duration = 0
+        addonSubtitles = []
+        load(request)
+        await fetchAddonSubtitles()
+    }
+}
+
+/// The mpv view inside SwiftUI.
+struct MPVView: UIViewControllerRepresentable {
+    let vc: MPVPlayerViewController
+    func makeUIViewController(context: Context) -> MPVPlayerViewController { vc }
+    func updateUIViewController(_ uiViewController: MPVPlayerViewController, context: Context) {}
+}
+
+/// «مشغل موج»: the video, and the Mawj controls in glass over it.
+struct PlayerScreen: View {
+    let request: PlayRequest
+    @Environment(Store.self) private var store
+    @Environment(Account.self) private var account
+    @Environment(\.mawj) private var p
+    @Environment(\.dismiss) private var dismiss
+    @State private var model: PlayerModel
+    @State private var chrome = true
+    @State private var hideTask: Task<Void, Never>?
+    @State private var panel: Panel?
+    @State private var seekFlash: Int? = nil
+
+    enum Panel: String, Identifiable { case subtitles, audio, speed; var id: String { rawValue } }
+
+    init(request: PlayRequest) {
+        self.request = request
+        _model = State(initialValue: PlayerModel(request: request))
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            MPVView(vc: model.vc).ignoresSafeArea()
+            gestures
+            if model.loading && model.error.isEmpty {
+                ProgressView().controlSize(.large).tint(p.accent)
+                    .padding(22).mawjGlassCapsule(interactive: false)
+            }
+            if !model.error.isEmpty { errorCard }
+            if let flash = seekFlash { seekBubble(flash) }
+            if chrome { controls.transition(.opacity) }
+            if let n = model.nextCountdown { nextCard(n) }
+            if let panel { side(panel).transition(.move(edge: .leading).combined(with: .opacity)) }
+        }
+        .animation(.easeInOut(duration: 0.25), value: chrome)
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: panel)
+        .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
+        .environment(\.layoutDirection, .rightToLeft)
+        .onAppear {
+            AppDelegate.lock(.landscape)
+            model.start(store: store, account: account)
+            scheduleHide()
+        }
+        .onDisappear {
+            model.stop()
+            AppDelegate.lock(AppDelegate.defaultMask)
+        }
+    }
+
+    // MARK: pieces
+
+    private var gestures: some View {
+        HStack(spacing: 0) {
+            // In RTL the first area is on the right: double tap there jumps forward.
+            Color.clear.contentShape(Rectangle())
+                .onTapGesture(count: 2) { jump(10) }
+            Color.clear.contentShape(Rectangle())
+                .onTapGesture(count: 2) { jump(-10) }
+        }
+        .simultaneousGesture(TapGesture().onEnded { toggleChrome() })
+        .ignoresSafeArea()
+    }
+
+    private var controls: some View {
+        ZStack {
+            LinearGradient(colors: [.black.opacity(0.65), .clear, .clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            VStack {
+                topBar
+                Spacer()
+                centerButtons
+                Spacer()
+                bottomBar
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            GlassIconButton(symbol: "xmark", label: "إغلاق") { close() }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.request.meta.name).font(MawjFont.heading(18)).foregroundStyle(.white).lineLimit(1)
+                if let ep = model.request.episode {
+                    Text("\(ep.code)\(ep.title.isEmpty ? "" : " · \(ep.title)")").font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                }
+            }
+            Spacer()
+            if let q = model.request.stream.qualityLabel { Chip(text: q) }
+            GlassIconButton(symbol: "pip.enter", label: "صورة داخل صورة") { model.vc.startPictureInPicture(); bump() }
+        }
+    }
+
+    private var centerButtons: some View {
+        HStack(spacing: 46) {
+            roundButton("gobackward.10", "رجوع ١٠ ثوانٍ", size: 26) { jump(-10) }
+            Button { model.togglePlay(); bump() } label: {
+                Image(systemName: model.playing ? "pause.fill" : "play.fill")
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundStyle(p.onAccent)
+                    .frame(width: 84, height: 84)
+                    .background(LinearGradient(colors: [p.accentLight, p.accent], startPoint: .top, endPoint: .bottom), in: Circle())
+                    .contentTransition(.symbolEffect(.replace))
+                    .shadow(color: p.accent.opacity(0.4), radius: 18)
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(model.playing ? "إيقاف مؤقت" : "تشغيل")
+            roundButton("goforward.10", "تقديم ١٠ ثوانٍ", size: 26) { jump(10) }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func roundButton(_ symbol: String, _ label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button { action(); bump() } label: {
+            Image(systemName: symbol).font(.system(size: size, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 62, height: 62)
+        }
+        .buttonStyle(PressStyle())
+        .mawjGlassCapsule()
+        .accessibilityLabel(label)
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 10) {
+            ScrubBar(model: model, accent: p.accent, onChange: bump)
+                .environment(\.layoutDirection, .leftToRight)
+            HStack(spacing: 10) {
+                Text(timeText(model.position)).monospacedDigit()
+                Text("/").opacity(0.5)
+                Text(timeText(model.duration)).monospacedDigit().opacity(0.75)
+                Spacer()
+                toolButton("captions.bubble", "الترجمة", .subtitles)
+                toolButton("speaker.wave.2", "الصوت", .audio)
+                toolButton("gauge.with.dots.needle.67percent", "السرعة", .speed)
+                GlassIconButton(symbol: model.zoomFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                                label: "ملء الشاشة", active: model.zoomFill) { model.toggleZoom(); bump() }
+                if model.request.next != nil {
+                    GlassIconButton(symbol: "forward.end.fill", label: "الحلقة التالية") { Task { await model.playNext() } }
+                }
+            }
+            .font(MawjFont.body(13))
+            .foregroundStyle(.white)
+            .environment(\.layoutDirection, .leftToRight)
+        }
+    }
+
+    private func toolButton(_ symbol: String, _ label: String, _ which: Panel) -> some View {
+        GlassIconButton(symbol: symbol, label: label, active: panel == which) {
+            panel = panel == which ? nil : which
+            bump()
+        }
+    }
+
+    private func side(_ which: Panel) -> some View {
+        HStack {
+            Spacer()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(which == .subtitles ? "الترجمة" : which == .audio ? "الصوت" : "السرعة")
+                        .font(MawjFont.heading(20)).foregroundStyle(.white)
+                    Spacer()
+                    Button { panel = nil } label: { Image(systemName: "xmark").foregroundStyle(.white).frame(width: 44, height: 44) }
+                        .accessibilityLabel("إغلاق")
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        switch which {
+                        case .subtitles: subtitleList
+                        case .audio: audioList
+                        case .speed: speedList
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .frame(width: 340)
+            .frame(maxHeight: .infinity)
+            .mawjGlass(radius: 26)
+            .padding(12)
+        }
+    }
+
+    @ViewBuilder private var subtitleList: some View {
+        option("بدون ترجمة", selected: !model.subtitleTracks.contains { $0.selected }) { model.selectSubtitle(nil) }
+        ForEach(model.subtitleTracks, id: \.id) { t in
+            option(t.title.isEmpty ? Addons.languageName(t.lang) : t.title, detail: Addons.languageName(t.lang), selected: t.selected) {
+                model.selectSubtitle(t)
+            }
+        }
+        if !model.addonSubtitles.isEmpty {
+            Text("من الإضافات").font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.6)).padding(.top, 8)
+            ForEach(Array(model.addonSubtitles.prefix(40).enumerated()), id: \.offset) { i, s in
+                option("\(s.label) \(i + 1)", selected: false) { model.addSubtitle(s) }
+            }
+        }
+        Text("التأخير").font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.6)).padding(.top, 8)
+        HStack {
+            stepButton("minus") { model.changeDelay(-0.1) }
+            Text(String(format: "%+.1f ث", model.subDelay)).monospacedDigit().foregroundStyle(.white).frame(maxWidth: .infinity)
+            stepButton("plus") { model.changeDelay(0.1) }
+        }
+        Text("الحجم").font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.6)).padding(.top, 8)
+        Slider(value: Binding(get: { store.subtitleSize }, set: { store.subtitleSize = $0; model.applySubtitleLook() }), in: 0.6...1.8)
+            .tint(p.accent)
+    }
+
+    @ViewBuilder private var audioList: some View {
+        if model.audioTracks.isEmpty { Text("مسار صوت واحد").foregroundStyle(.white.opacity(0.7)) }
+        ForEach(model.audioTracks, id: \.id) { t in
+            option(t.title.isEmpty ? Addons.languageName(t.lang) : t.title, detail: Addons.languageName(t.lang), selected: t.selected) {
+                model.selectAudio(t)
+            }
+        }
+    }
+
+    @ViewBuilder private var speedList: some View {
+        ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { s in
+            option(s == 1 ? "عادية" : String(format: "×%.2g", s), selected: abs(Double(model.speed) - s) < 0.01) {
+                model.setSpeed(Float(s))
+            }
+        }
+    }
+
+    private func option(_ title: String, detail: String? = nil, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button { action(); bump() } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(MawjFont.body(14)).foregroundStyle(.white).lineLimit(1)
+                    if let detail, detail != title { Text(detail).font(MawjFont.body(11)).foregroundStyle(.white.opacity(0.6)) }
+                }
+                Spacer()
+                if selected { Image(systemName: "checkmark").foregroundStyle(p.accent) }
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 46)
+            .background(selected ? p.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button { action(); bump() } label: {
+            Image(systemName: symbol).foregroundStyle(.white).frame(width: 48, height: 44)
+        }
+        .mawjGlassCapsule()
+    }
+
+    private var errorCard: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(p.accent)
+            Text("تعذّر تشغيل هذا المصدر.").font(MawjFont.heading(18)).foregroundStyle(.white)
+            Text(model.error).font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.7)).lineLimit(3).multilineTextAlignment(.center)
+            HStack(spacing: 12) {
+                GoldButton(title: "إعادة المحاولة", symbol: "arrow.clockwise") { model.vc.retryPlayback() }
+                Button("إغلاق") { close() }.foregroundStyle(.white).frame(minHeight: 48).padding(.horizontal, 18).mawjGlassCapsule()
+            }
+        }
+        .padding(26)
+        .frame(maxWidth: 420)
+        .mawjGlass(radius: 28)
+    }
+
+    private func nextCard(_ n: Int) -> some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("الحلقة التالية بعد \(n)").font(MawjFont.heading(16)).foregroundStyle(.white)
+                    if let next = model.request.next {
+                        Text("\(next.code) · \(next.title)").font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                    }
+                    HStack(spacing: 10) {
+                        GoldButton(title: "تشغيل الآن", symbol: "forward.fill") { Task { await model.playNext() } }
+                        Button("إلغاء") { model.cancelNext() }.foregroundStyle(.white).frame(minHeight: 48).padding(.horizontal, 16).mawjGlassCapsule()
+                    }
+                }
+                .padding(18)
+                .mawjGlass(radius: 24, tint: p.accent)
+            }
+        }
+        .padding(24)
+    }
+
+    private func seekBubble(_ s: Int) -> some View {
+        Label(s > 0 ? "+\(s)" : "\(s)", systemImage: s > 0 ? "goforward" : "gobackward")
+            .font(MawjFont.heading(20)).foregroundStyle(.white)
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .mawjGlassCapsule(interactive: false)
+            .transition(.scale.combined(with: .opacity))
+    }
+
+    // MARK: behaviour
+
+    private func jump(_ s: Int) {
+        model.seek(by: s)
+        withAnimation(.spring(response: 0.3)) { seekFlash = (seekFlash ?? 0).signum() == s.signum() ? (seekFlash ?? 0) + s : s }
+        let mine = seekFlash
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            if seekFlash == mine { withAnimation { seekFlash = nil } }
+        }
+    }
+
+    private func toggleChrome() {
+        if panel != nil { panel = nil; return }
+        chrome.toggle()
+        if chrome { scheduleHide() }
+    }
+
+    private func bump() { chrome = true; scheduleHide() }
+
+    private func scheduleHide() {
+        hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, model.playing, panel == nil, !model.scrubbing else { return }
+            chrome = false
+        }
+    }
+
+    private func close() {
+        model.save(force: true)
+        dismiss()
+    }
+
+    private func timeText(_ ms: Int64) -> String {
+        let s = max(0, ms / 1000)
+        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+    }
+}
+
+/// The time line: buffered part, watched part in gold, and a thumb that grows while dragging.
+struct ScrubBar: View {
+    let model: PlayerModel
+    let accent: Color
+    let onChange: () -> Void
+    @State private var dragging = false
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            let dur = max(1, Double(model.duration))
+            let f = min(1, max(0, Double(model.position) / dur))
+            let b = min(1, max(0, Double(model.buffered) / dur))
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.22)).frame(height: dragging ? 8 : 5)
+                Capsule().fill(.white.opacity(0.35)).frame(width: w * b, height: dragging ? 8 : 5)
+                Capsule().fill(accent).frame(width: w * f, height: dragging ? 8 : 5)
+                Circle().fill(accent).frame(width: dragging ? 22 : 14, height: dragging ? 22 : 14)
+                    .shadow(color: accent.opacity(0.6), radius: 6)
+                    .offset(x: w * f - (dragging ? 11 : 7))
+            }
+            .frame(height: 30)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    dragging = true
+                    model.scrubbing = true
+                    model.position = Int64(min(1, max(0, v.location.x / w)) * dur)
+                    onChange()
+                }
+                .onEnded { v in
+                    let target = Int64(min(1, max(0, v.location.x / w)) * dur)
+                    model.seek(to: target)
+                    model.scrubbing = false
+                    dragging = false
+                    onChange()
+                })
+            .animation(.spring(response: 0.25), value: dragging)
+        }
+        .frame(height: 30)
+        .accessibilityElement()
+        .accessibilityLabel("موضع التشغيل")
+        .accessibilityAdjustableAction { dir in
+            model.seek(by: dir == .increment ? 10 : -10)
+        }
+    }
+}
