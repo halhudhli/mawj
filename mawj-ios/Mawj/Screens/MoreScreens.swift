@@ -205,23 +205,28 @@ struct ProfileView: View {
         @Bindable var store = store
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                // «موج Pass»: the card.
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("موج").font(MawjFont.logo(30)).foregroundStyle(p.onAccent)
+                if store.feature(.profileCover) { ProfileCover().riseIn() }
+                if store.feature(.membershipCard) {
+                    MembershipCard().riseIn()
+                } else {
+                    // «موج Pass»: the card.
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("موج").font(MawjFont.logo(30)).foregroundStyle(p.onAccent)
+                            Spacer()
+                            Text("PASS").font(.system(size: 13, weight: .black, design: .monospaced)).foregroundStyle(p.onAccent.opacity(0.7))
+                        }
                         Spacer()
-                        Text("PASS").font(.system(size: 13, weight: .black, design: .monospaced)).foregroundStyle(p.onAccent.opacity(0.7))
+                        Text(account.activeProfile?.name ?? account.email ?? "ضيف").font(MawjFont.heading(24)).foregroundStyle(p.onAccent)
+                        Text(account.signedIn ? "حساب نوفيو" : "غير مسجّل الدخول").font(MawjFont.body(12)).foregroundStyle(p.onAccent.opacity(0.75))
                     }
-                    Spacer()
-                    Text(account.activeProfile?.name ?? account.email ?? "ضيف").font(MawjFont.heading(24)).foregroundStyle(p.onAccent)
-                    Text(account.signedIn ? "حساب نوفيو" : "غير مسجّل الدخول").font(MawjFont.body(12)).foregroundStyle(p.onAccent.opacity(0.75))
+                    .padding(22)
+                    .frame(maxWidth: 460, minHeight: 200, alignment: .leading)
+                    .background(LinearGradient(colors: [p.accentLight, p.accent, p.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .shadow(color: p.accent.opacity(0.35), radius: 20, y: 10)
+                    .riseIn()
                 }
-                .padding(22)
-                .frame(maxWidth: 460, minHeight: 200, alignment: .leading)
-                .background(LinearGradient(colors: [p.accentLight, p.accent, p.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .shadow(color: p.accent.opacity(0.35), radius: 20, y: 10)
-                .riseIn()
 
                 HStack(spacing: 12) {
                     stat("\(store.library.count)", "في قائمتي")

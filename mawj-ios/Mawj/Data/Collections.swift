@@ -138,6 +138,7 @@ enum CollectionResolver {
     }
 
     static func titles(_ s: CollectionSource, addons: [Addon], page: Int, skip: Int) async -> [MetaPreview] {
+        if s.isTrakt { return await TraktLists.titles(s, page: page) }
         if s.isTmdb {
             let list = await Tmdb.sourceTitles(kind: s.tmdbSourceType ?? "DISCOVER", id: s.tmdbId, mediaType: s.mediaType ?? "movie",
                                                genre: s.genre, sortBy: s.sortBy, page: page)

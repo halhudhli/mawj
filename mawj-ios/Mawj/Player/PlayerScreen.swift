@@ -629,7 +629,9 @@ struct PlayerScreen: View {
             MPVView(vc: model.vc).ignoresSafeArea()
             if let glow, store.feature(.ambientGlow) {
                 // «إضاءة حول الفيديو»: a soft light of the scene's colour on the screen's edges.
-                RoundedRectangle(cornerRadius: 0).stroke(glow.opacity(0.55), lineWidth: 60).blur(radius: 40)
+                // «شدة التوهج»: none, soft or strong (the tablet's glowLevel).
+                let level = UserDefaults.standard.object(forKey: "settings.glowLevel") as? Int ?? 1
+                RoundedRectangle(cornerRadius: 0).stroke(glow.opacity(level == 0 ? 0 : (level == 2 ? 0.8 : 0.55)), lineWidth: level == 2 ? 80 : 60).blur(radius: 40)
                     .ignoresSafeArea().allowsHitTesting(false).animation(.easeInOut(duration: 1.5), value: glow)
             }
             gestures

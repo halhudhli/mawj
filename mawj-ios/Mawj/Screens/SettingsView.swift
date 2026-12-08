@@ -37,6 +37,7 @@ struct SettingsView: View {
                     hall("التشغيل", motion: "film-advance", detail: "المشغّل والترجمة والتشغيل التلقائي") { model.push(.settingsPage("playback")) }
                     hall("متابعة المشاهدة", motion: "film-advance", detail: "الظهور ونمط البطاقات") { model.push(.settingsPage("continue")) }
                     hall("الرئيسية", motion: "home-write", detail: "القسم المميز وترتيب الكتالوجات وإخفاؤها") { model.push(.settingsPage("home")) }
+                    hall("الأصوات والتوهج", motion: "sparkles-spark", detail: "مستوى الأصوات وصوت الافتتاح وشدة التوهج") { model.push(.settingsPage("sounds")) }
                     hall("صفحة العمل", motion: "sparkles-spark", detail: "إظهار أقسام صفحة العمل وإخفاؤها") { model.push(.settingsPage("title")) }
                     if store.feature(.smartSource) {
                         hall("المصدر الذكي", motion: "film-advance", detail: StreamRules.shared.smart.enabled ? "مفعّل" : "قواعد ترتيب المصادر والتشغيل المباشر") { model.push(.settingsPage("smart")) }

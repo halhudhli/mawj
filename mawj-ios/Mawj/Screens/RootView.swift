@@ -154,6 +154,7 @@ struct RootView: View {
         .onChange(of: store.feature(.uiSounds)) { MawjSounds.uiOn = store.feature(.uiSounds) }
         .onChange(of: store.feature(.ambientSea)) { MawjSounds.seaOn = store.feature(.ambientSea); updateSea() }
         .onAppear {
+            if store.feature(.openingSound) { MawjSounds.playOpening() }
             MawjSounds.uiOn = store.feature(.uiSounds)
             MawjSounds.seaOn = store.feature(.ambientSea)
             updateSea()
@@ -219,6 +220,7 @@ struct RootView: View {
         case .youtube: YouTubeHallView()
         case .secondScreen: SecondScreenView()
         case .plugins: PluginsView()
+        case .franchises: FranchisesView()
         }
     }
 }

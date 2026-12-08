@@ -257,11 +257,16 @@ struct UpcomingView: View {
     @Environment(\.mawj) private var p
     @State private var rows: [(MetaPreview, TmdbNextEpisode)] = []
     @State private var loading = true
+    /// 0 «قائمتي», 1 «العالم» (every airing series, as on the tablet's world countdown).
+    @State private var scope = 0
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if loading {
+                Picker("", selection: $scope) { Text("قائمتي").tag(0); Text("العالم").tag(1) }.pickerStyle(.segmented)
+                if scope == 1 {
+                    WorldScheduleList()
+                } else if loading {
                     MawjLoader().frame(maxWidth: .infinity).padding(40)
                 } else if rows.isEmpty {
                     EmptyState(symbol: "ticket", title: "لا حلقات قادمة", detail: "تظهر هنا مواعيد الحلقات القادمة لمسلسلات «قائمتي».")
@@ -385,6 +390,7 @@ struct ProfileIdeas: View {
                 if store.feature(.tasteBento) { HallRow(title: "لوحة الذوق", motion: "podium-rise", detail: "اللقب والساعة والأنواع ومزاج كل شهر") { model.push(.tasteBento) } }
                 if store.feature(.animeSeason) { HallRow(title: "تقويم الأنمي الموسمي", motion: "sparkles-spark", detail: "أنميات الموسم بأيام العرض وأوقاتها") { model.push(.animeSeason) } }
                 if store.feature(.youtube) { HallRow(title: "يوتيوب", motion: "film-advance", detail: store.feature(.youtubeAdBlock) ? "داخل موج، بلا إعلانات" : "داخل موج") { model.push(.youtube) } }
+                if store.feature(.franchises) { HallRow(title: "السلاسل", motion: "film-advance", detail: "عوالم المسلسلات وسلاسل الأنمي بترتيب المشاهدة") { model.push(.franchises) } }
                 if store.feature(.secondScreen) { HallRow(title: "الشاشة الثانية", motion: "film-advance", detail: "معلومات ما يُعرض على الشاشة المرتبطة") { model.push(.secondScreen) } }
                 if store.feature(.watchTogether) { HallRow(title: "ماذا نشاهد معاً؟", motion: "user-switch-swap", detail: "الأعمال المشتركة بين الملفات الحاضرة") { model.push(.watchTogether) } }
             }

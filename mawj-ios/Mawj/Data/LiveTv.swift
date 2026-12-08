@@ -14,6 +14,8 @@ struct LiveChannel: Identifiable, Hashable, Codable {
     var playlist: String?
     var headers: [String: String] = [:]
     var epgId: String?
+    /// A Stalker portal channel: its command, turned into a playable link just before playing.
+    var stalkerCmd: String? = nil
 }
 
 struct LivePlaylist: Identifiable, Hashable, Codable {
@@ -31,6 +33,41 @@ struct LiveProgram: Hashable {
     let end: Date
     let desc: String?
     func progress(_ now: Date) -> Double { max(0, min(1, now.timeIntervalSince(start) / max(1, end.timeIntervalSince(start)))) }
+}
+
+/// «بوابة Stalker» (MAG portal): the portal link and the device's MAC address (and an optional sign-in).
+struct StalkerAccount: Codable, Hashable {
+    var portal: String = ""
+    var mac: String = ""
+    var username: String = ""
+    var password: String = ""
+    var enabled: Bool = true
+    var configured: Bool { !portal.trimmingCharacters(in: .whitespaces).isEmpty && !mac.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var endpoint: String {
+        var n = portal.trimmingCharacters(in: .whitespaces)
+        if !n.hasPrefix("http") { n = "http://" + n }
+        while n.hasSuffix("/") { n.removeLast() }
+        if n.localizedCaseInsensitiveContains("portal.php") || n.localizedCaseInsensitiveContains("server/load.php") { return n }
+        if n.lowercased().hasSuffix("/c") { return String(n.dropLast(2)) + "/portal.php" }
+        return n + "/portal.php"
+    }
+
+    var referer: String {
+        var b = endpoint
+        for cut in ["/portal.php", "/server/load.php"] { if let r = b.range(of: cut, options: .caseInsensitive) { b = String(b[..<r.lowerBound]) } }
+        while b.hasSuffix("/") { b.removeLast() }
+        if b.lowercased().hasSuffix("/c") { b = String(b.dropLast(2)) }
+        return b + "/c/"
+    }
+
+    func headers(_ token: String?) -> [String: String] {
+        var h = ["User-Agent": "Mozilla/5.0 (QtEmbedded; U; Linux; MAG254; en) AppleWebKit/533.3 MAG200 stbapp ver: 4 rev: 2721 Mobile Safari/533.3",
+                 "X-User-Agent": "Model: MAG254; Link: Ethernet", "Referer": referer,
+                 "Cookie": "mac=\(mac.trimmingCharacters(in: .whitespaces).uppercased()); stb_lang=en; timezone=Europe%2FIstanbul"]
+        if let token, !token.isEmpty { h["Authorization"] = "Bearer \(token)" }
+        return h
+    }
 }
 
 struct XtreamAccount: Codable, Hashable {
@@ -63,6 +100,11 @@ final class LiveTv {
         didSet { Keychain.set((try? JSONEncoder().encode(xtream)).flatMap { String(data: $0, encoding: .utf8) }, for: "live.xtream") }
     }
 
+    var stalker: StalkerAccount = (Keychain.get("live.stalker")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode(StalkerAccount.self, from: $0) } ?? StalkerAccount() {
+        didSet { stalkerToken = nil; Keychain.set((try? JSONEncoder().encode(stalker)).flatMap { String(data: $0, encoding: .utf8) }, for: "live.stalker") }
+    }
+    @ObservationIgnored private var stalkerToken: String?
+
     private(set) var channels: [LiveChannel] = []
     private(set) var loading = false
     private(set) var error: String?
@@ -70,7 +112,7 @@ final class LiveTv {
     private(set) var guideLoading = false
     @ObservationIgnored private var detectedEpg: [String] = []
 
-    var hasSource: Bool { !playlists.isEmpty || xtream.configured }
+    var hasSource: Bool { !playlists.isEmpty || xtream.configured || stalker.configured }
 
     private init() {
         playlists = d.data(forKey: "live.playlists").flatMap { try? JSONDecoder().decode([LivePlaylist].self, from: $0) } ?? []
@@ -143,6 +185,11 @@ final class LiveTv {
             if list.isEmpty { error = "تعذّر الاتصال بحساب Xtream." }
             all += list
             detectedEpg.append("\(xtream.base)/xmltv.php?username=\(Http.enc(xtream.username))&password=\(Http.enc(xtream.password))")
+        }
+        if stalker.configured && stalker.enabled {
+            let list = await stalkerChannels()
+            if list.isEmpty { error = "تعذّر الاتصال ببوابة Stalker." }
+            all += list
         }
         var seen = Set<String>()
         channels = all.filter { seen.insert($0.id).inserted }
@@ -243,7 +290,7 @@ final class LiveTv {
 
     func loadGuide() async {
         let urls = epgUrls + (epgAuto ? detectedEpg : [])
-        guard !urls.isEmpty, !guideLoading else { return }
+        guard !urls.isEmpty || (stalker.configured && stalker.enabled), !guideLoading else { return }
         guideLoading = true
         defer { guideLoading = false }
         let wanted = Set(channels.compactMap { $0.epgId?.lowercased() } + channels.map { $0.name.lowercased() })
@@ -253,8 +300,85 @@ final class LiveTv {
             let parsed = await Task.detached(priority: .utility) { XmltvParser.parse(data, wanted: wanted) }.value
             for (k, v) in parsed { merged[k, default: []] += v }
         }
+        for (k, v) in await stalkerGuide() { merged[k, default: []] += v }
         for k in merged.keys { merged[k]?.sort { $0.start < $1.start } }
         guide = merged
+    }
+
+    // MARK: Stalker portal (the tablet's LiveTvPortalProviders)
+
+    private func stalkerRequest(_ type: String, _ action: String, _ extra: [String: String] = [:]) async -> JSON? {
+        let a = stalker
+        if stalkerToken == nil && action != "handshake" {
+            guard let hs = await stalkerRequest("stb", "handshake") else { return nil }
+            stalkerToken = (hs.obj("js") ?? hs).str("token")
+            guard stalkerToken?.isEmpty == false else { return nil }
+        }
+        var q: [String: String] = ["type": type, "action": action, "JsHttpRequest": "1-xml"]
+        if let t = stalkerToken, action != "handshake" { q["token"] = t }
+        if !a.username.isEmpty { q["login"] = a.username }
+        if !a.password.isEmpty { q["password"] = a.password }
+        for (k, v) in extra { q[k] = v }
+        let endpoint = a.endpoint
+        let query = q.map { "\(Http.enc($0.key))=\(Http.enc($0.value))" }.joined(separator: "&")
+        guard let data = await Self.fetchData(endpoint + (endpoint.contains("?") ? "&" : "?") + query, headers: a.headers(action == "handshake" ? nil : stalkerToken)),
+              let o = try? JSONSerialization.jsonObject(with: data) as? JSON else { return nil }
+        return o
+    }
+
+    private static func playable(_ cmd: String) -> String {
+        var s = cmd.trimmingCharacters(in: .whitespaces)
+        for p in ["ffmpeg ", "auto "] where s.hasPrefix(p) { s = String(s.dropFirst(p.count)) }
+        return String(s.split(separator: " ").first ?? "")
+    }
+
+    private func stalkerChannels() async -> [LiveChannel] {
+        stalkerToken = nil
+        let genresRaw = await stalkerRequest("itv", "get_genres")
+        let genreList = (genresRaw?.obj("js") ?? genresRaw)?.arr("data") ?? ((genresRaw?["js"] as? [JSON]) ?? [])
+        var genres: [String: String] = [:]
+        for g in genreList { if let id = g.str("id") ?? g.str("alias") { genres[id] = g.str("title") ?? g.str("name") ?? id } }
+        var out: [LiveChannel] = []
+        let h = stalker.headers(stalkerToken)
+        for page in 1...20 {
+            guard let r = await stalkerRequest("itv", "get_ordered_list", ["p": String(page)]) else { break }
+            let data = (r.obj("js") ?? r).arr("data")
+            if data.isEmpty { break }
+            for (i, item) in data.enumerated() {
+                guard let cmd = item.str("cmd") ?? item.str("mc_cmd") ?? item.str("url"), let name = item.str("name") ?? item.str("title") else { continue }
+                let url = Self.playable(cmd)
+                guard !url.isEmpty else { continue }
+                let id = "stalker:" + (item.str("id") ?? "\(page):\(i)")
+                out.append(LiveChannel(id: id, name: name, url: url, logo: item.str("logo") ?? item.str("logo_url"),
+                                       group: (item.str("tv_genre_id") ?? item.str("genre_id")).flatMap { genres[$0] }, playlist: "Stalker Portal",
+                                       headers: h, epgId: id, stalkerCmd: cmd))
+            }
+        }
+        return out
+    }
+
+    private func stalkerGuide() async -> [String: [LiveProgram]] {
+        guard stalker.configured, stalker.enabled, let r = await stalkerRequest("itv", "get_epg_info", ["period": "48"]),
+              let data = (r.obj("js") ?? r).obj("data") else { return [:] }
+        var out: [String: [LiveProgram]] = [:]
+        for (cid, v) in data {
+            let items: [LiveProgram] = ((v as? [JSON]) ?? []).compactMap { e in
+                guard let t = e.str("name"), let s = e.str("start_timestamp").flatMap(Double.init), let f = e.str("stop_timestamp").flatMap(Double.init) else { return nil }
+                return LiveProgram(title: t, start: Date(timeIntervalSince1970: s), end: Date(timeIntervalSince1970: f), desc: e.str("descr"))
+            }
+            if !items.isEmpty { out["stalker:\(cid)".lowercased()] = items }
+        }
+        return out
+    }
+
+    /// A Stalker channel's link is made just before playing («create_link»).
+    func playable(_ ch: LiveChannel) async -> LiveChannel {
+        guard let cmd = ch.stalkerCmd, !cmd.isEmpty else { return ch }
+        guard let r = await stalkerRequest("itv", "create_link", ["cmd": cmd]) else { return ch }
+        let js = r.obj("js") ?? r
+        let url = (js.str("cmd") ?? js.str("url") ?? js.str("stream_url")).map(Self.playable) ?? ""
+        return LiveChannel(id: ch.id, name: ch.name, url: url.isEmpty ? ch.url : url, logo: ch.logo, group: ch.group, playlist: ch.playlist,
+                           headers: stalker.headers(stalkerToken), epgId: ch.epgId, stalkerCmd: ch.stalkerCmd)
     }
 
     func programs(_ ch: LiveChannel) -> [LiveProgram] {

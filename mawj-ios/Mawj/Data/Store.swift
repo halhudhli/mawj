@@ -40,6 +40,8 @@ enum Feature: String, CaseIterable, Identifiable {
     case plugins
     // Tablet parity, batch 15
     case smartSource, compareTitles, animeThemes, top10Rank
+    // Tablet parity, batch 16
+    case membershipCard, profileCover, tasteActorDetail, openingSound, passTilt
 
     var id: String { rawValue }
 
@@ -189,6 +191,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .compareTitles: "قارن بين عملين"
         case .animeThemes: "شارات الأنمي"
         case .top10Rank: "أفضل 10"
+        case .membershipCard: "بطاقة عضوية موج"
+        case .profileCover: "غلاف الملف"
+        case .tasteActorDetail: "تفاصيل الممثل من لوحة الذوق"
+        case .openingSound: "صوت الافتتاح"
+        case .passTilt: "ميلان البطاقة"
         }
     }
 
@@ -338,6 +345,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .compareTitles: "في صفحة العمل: مقارنة عملين جنباً إلى جنب (السنة والتقييم والمدة والميزانية والإيرادات والبطولة)."
         case .animeThemes: "في «الوسائط» لصفحة الأنمي: شارات البداية والنهاية من AnimeThemes تُشغَّل في مشغّل موج."
         case .top10Rank: "في الشكل الكلاسيكي للرئيسية: صفوف الأكثر شهرة والرائج تعرض أول عشرة بأرقام كبيرة."
+        case .membershipCard: "أعلى «حسابي»: بطاقة عضوية برقم ودرجة وساعات المشاهدة منذ أول مشاهدة."
+        case .profileCover: "غلاف عريض لـ«حسابي» من خلفيات ما شوهد (يتغير بلمسة) مع الصورة والأرقام وصفوف «قوائمي»."
+        case .tasteActorDetail: "في «لوحة الذوق»: لمس الممثل يعرض الأعمال التي شوهد فيها من السجل."
+        case .openingSound: "صوت بحر قصير عند فتح موج."
+        case .passTilt: "بطاقة العضوية تميل قليلاً مع ميلان الجهاز."
         }
     }
 
@@ -345,7 +357,7 @@ enum Feature: String, CaseIterable, Identifiable {
         switch self {
         case .worldStill, .themeByTime, .newEpisodeAlerts, .eveningPick, .memories, .heroTrailer: false
         case .uiSounds, .ambientSea, .posterRotate, .screensaver, .ambientGlow: false
-        case .perfMeter: false
+        case .perfMeter, .openingSound: false
         default: true
         }
     }
@@ -400,6 +412,8 @@ enum Feature: String, CaseIterable, Identifiable {
         case .plugins, .smartSource: .playback
         case .compareTitles, .animeThemes: .title
         case .top10Rank: .look
+        case .membershipCard, .profileCover, .tasteActorDetail, .passTilt: .discover
+        case .openingSound: .look
         }
     }
 }
@@ -582,7 +596,7 @@ final class Store {
                              "watchLog", "ratings", "tiers", "tierItems", "monthGoal", "eveningHour", "notes",
                              "collections", "nav.movies", "nav.series", "nav.lists", "nav.hideOnScroll", "nav.badges", "live.nav",
                              "live.playlists", "live.favorites", "live.epg", "settings.playback", "settings.home", "settings.posters",
-                             "settings.splash", "settings.font", "servers.media", "followedPeople", "plugins.repos", "settings.titleHidden"] + StreamRules.backupKeys + AppSettings.backupKeys
+                             "settings.splash", "settings.font", "servers.media", "followedPeople", "plugins.repos", "settings.titleHidden", "sounds.volume", "settings.glowLevel"] + StreamRules.backupKeys + AppSettings.backupKeys
 
     /// Re-reads everything after a backup is restored.
     func reloadFromDefaults() {

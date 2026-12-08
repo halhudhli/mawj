@@ -15,6 +15,7 @@ struct SettingsPageView: View {
         case "smart": SmartSourceSettingsView()
         case "badges": BadgePackSettingsView()
         case "title": TitleSectionsSettingsView()
+        case "sounds": SoundGlowSettingsView()
         default: FontsSettingsView()
         }
     }

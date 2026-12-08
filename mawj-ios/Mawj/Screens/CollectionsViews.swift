@@ -446,6 +446,7 @@ struct FolderEditView: View {
     @Environment(\.mawj) private var p
     @State private var addingCatalog = false
     @State private var addingTmdb = false
+    @State private var addingTrakt = false
 
     private var path: (Int, Int)? {
         guard let ci = store.collections.firstIndex(where: { $0.id == collectionId }),
@@ -472,13 +473,14 @@ struct FolderEditView: View {
                     ForEach(f.sources) { s in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.displayName).foregroundStyle(p.ink)
-                            Text(s.isTmdb ? "TMDB" : (s.addonId ?? "")).font(MawjFont.body(11)).foregroundStyle(p.muted)
+                            Text(s.isTmdb ? "TMDB" : (s.isTrakt ? "Trakt" : (s.addonId ?? ""))).font(MawjFont.body(11)).foregroundStyle(p.muted)
                         }
                     }
                     .onDelete { idx in update { $0.sources.remove(atOffsets: idx) } }
                     .onMove { from, to in update { $0.sources.move(fromOffsets: from, toOffset: to) } }
                     Button { addingCatalog = true } label: { Label("قائمة من إضافة", systemImage: "puzzlepiece.extension") }
                     Button { addingTmdb = true } label: { Label("مصدر من TMDB", systemImage: "film.stack") }
+                    Button { addingTrakt = true } label: { Label("قائمة Trakt عامة", systemImage: "list.star") }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -486,6 +488,7 @@ struct FolderEditView: View {
             .toolbar { EditButton() }
             .sheet(isPresented: $addingCatalog) { CatalogPickSheet { s in update { $0.sources.append(s) } } }
             .sheet(isPresented: $addingTmdb) { TmdbSourceSheet { s in update { $0.sources.append(s) } } }
+            .sheet(isPresented: $addingTrakt) { TraktSourceSheet { s in update { $0.sources.append(s) } } }
         } else {
             EmptyState(symbol: "folder", title: "المجلد غير موجود", detail: "")
         }
@@ -630,5 +633,67 @@ struct TmdbSourceSheet: View {
         case "COLLECTION": sets = await Tmdb.searchCollections(query)
         default: break
         }
+    }
+}
+
+/// A public Trakt list as a folder source: by link or id, by search, or from the popular lists.
+struct TraktSourceSheet: View {
+    let onPick: (CollectionSource) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.mawj) private var p
+    @State private var input = ""
+    @State private var media = "movie"
+    @State private var sort = "rank"
+    @State private var found: [TraktLists.Found] = []
+    @State private var busy = false
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("المحتوى", selection: $media) { Text("أفلام").tag("movie"); Text("مسلسلات").tag("tv") }.pickerStyle(.segmented)
+                Picker("الترتيب", selection: $sort) {
+                    Text("ترتيب القائمة").tag("rank"); Text("الأحدث إضافة").tag("added"); Text("الاسم").tag("title")
+                    Text("تاريخ الصدور").tag("released"); Text("الأعلى تقييماً").tag("percentage")
+                }
+                Section {
+                    TextField("رابط القائمة أو رقمها، أو كلمة للبحث", text: $input).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button {
+                        busy = true
+                        Task {
+                            if TraktLists.parse(input) != nil, input.contains("trakt.tv") || Int(input.trimmingCharacters(in: .whitespaces)) != nil,
+                               let f = await TraktLists.resolve(input) {
+                                pick(f)
+                            } else {
+                                found = await TraktLists.search(input)
+                                message = found.isEmpty ? "لم تُعثر على قوائم." : nil
+                            }
+                            busy = false
+                        }
+                    } label: { if busy { MawjLoader() } else { Text("إضافة أو بحث") } }
+                    .disabled(busy || input.trimmingCharacters(in: .whitespaces).isEmpty)
+                    if let message { Text(message).font(MawjFont.body(12)).foregroundStyle(.orange) }
+                }
+                Section(found.isEmpty ? "قوائم رائجة" : "النتائج") {
+                    ForEach(found) { f in
+                        Button { pick(f) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(f.title).foregroundStyle(p.ink)
+                                Text(f.subtitle).font(MawjFont.body(11)).foregroundStyle(p.muted)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("قائمة Trakt")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } } }
+            .task { if found.isEmpty { found = await TraktLists.popular() } }
+        }
+    }
+
+    private func pick(_ f: TraktLists.Found) {
+        onPick(CollectionSource(provider: "trakt", title: f.title, traktListId: f.id, mediaType: media, sortBy: sort, sortHow: "asc"))
+        dismiss()
     }
 }

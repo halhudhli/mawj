@@ -33,9 +33,9 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | بوصلة المزاج | MawjMoodCompass | done (batch 1) | |
 | ماذا يُشاهَد الليلة؟ (tonight card) | TonightCard | done (batch 7) | mood + kind picks, and a request in words answered by Gemini from the catalogue |
 | الجزر (collections as islands) | MawjIslands (island shapes, sea routes, compass rose) | done (batch 6) | |
-| Collections / folders, collection editor | المجموعات (editor, folder page with source tabs, Nuvio JSON import/export, account sync) | done (batch 6) | sources: addon catalogs and TMDB (discover, studio, network, person, film collection, TMDB list); Trakt list sources are kept but not read |
+| Collections / folders, collection editor | المجموعات (editor, folder page with source tabs, Nuvio JSON import/export, account sync) | done (batch 6) | sources: addon catalogs and TMDB (discover, studio, network, person, film collection, TMDB list); public Trakt lists as sources (batch 16) |
 | Catalog rows with horizon titles | CatalogRow | done | |
-| «التالي» strip on home, countdown page | NextStrip, UpcomingView | done (batch 2) | world schedule (non-library shows) missing |
+| «التالي» strip on home, countdown page | NextStrip, UpcomingView | done (batch 2) | world schedule: «العالم» tab in «قريباً» (TVmaze, batch 16) |
 | لأنه تمت مشاهدة… | BecauseRow (hidden under the new look, as on the tablet) | done | |
 | Top 10 numerals (hidden under the new look) | TopTenRow | done | |
 | Discovery queue (swipe cards) | DiscoveryQueueView | done (batch 5) | |
@@ -59,7 +59,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Personal notes, watched outside | TitleNotes | done (batch 2) | notes in UserDefaults (in the backup) |
 | Parents guide | CompanionCard (Gemini) | done (batch 3) | |
 | رفيق موج: free question, trivia, character guide, parents guide, soundtrack, filming locations, book vs screen, ending explained | CompanionCard | done (batch 3) | Gemini key now passed to the iOS build from LUXO_GEMINI_KEY (length only in logs); links to maps/music apps not yet tappable |
-| Franchises (collections of parts) | FranchiseRow «السلاسل» | done (batch 4) | films via TMDB collections; anime/series franchises missing |
+| Franchises (collections of parts) | FranchiseRow «السلاسل» | done (batch 4) | films via TMDB collections; series universes and anime franchises (AniList, three levels of relations) in «السلاسل» (batch 16) |
 | Quotes saved from the player | «حفظ العبارة» tile, «العبارات المحفوظة» on the title page with share cards (batch 10) | done | |
 
 ## Person and company pages
@@ -116,9 +116,9 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Tablet | Swift | Status | Note |
 |---|---|---|---|
 | Library, lists, custom lists | done | done | |
-| Profile hub (Mawj Pass, halls), membership card, profile cover | ProfileView | partial | |
+| Profile hub (Mawj Pass, halls), membership card, profile cover | ProfileView, MembershipCard, ProfileCover (batch 16) | done | |
 | ذوقي: heatmap, diary as journal log, achievements, challenge, wrapped, tier list, unfinished, time budget | ProfileView | done (heatmap, diary: batch 4) | |
-| Taste bento | TasteBentoView (batch 9) | partial | title, hours, kinds, monthly mood, longest series, actors, share; «توأم الذوق» and the world map of the taste need other profiles' logs / countries per title — not built |
+| Taste bento | TasteBentoView (batch 9, 16) | done | title, hours, kinds, monthly mood, longest series, actors (with details), world map, taste twin, share |
 | Kids profile + daily limit, private mode | done | done | |
 | Watch together | WatchTogetherView (batch 9) | done | profiles' lists read from the account |
 | Guess game, choice wheel | GuessGameView, PickWheelView | done (batch 5) | |
@@ -184,3 +184,12 @@ title-page section toggles («صفحة العمل»), compareTitles, media hub l
 openings / endings played in Mawj's player), top10Rank (classic home only, as on the tablet where the stage hides it).
 openingPreview: the title page already draws the row's picture, name and story at once while the page loads — done without a switch.
 posterMotion: Android-only on the tablet (off under the stage) — n/a.
+
+Batch 16: Stalker portals in «البث المباشر» (handshake, genres, ordered channel pages, two-day guide, a link made per channel when it
+plays; Keychain), public Trakt lists as folder sources (by link, id, search or the popular lists; sort), «العالم» in «قريباً»
+(TVmaze schedules of the coming week for US / GB / KR / JP and web, same exclusions as the tablet), «السلاسل» (series universes
+and anime franchises, watch order, optional parts marked), membershipCard, profileCover, taste bento «خريطة العالم» and
+«توأم الذوق» (Gemini), tasteActorDetail.
+Also batch 16: openingSound (the tablet's opening recording as m4a), mawjSoundVolume («الأصوات والتوهج»), glowLevel (none / soft /
+strong on the ambient glow), passTilt (the membership card turns with the device).
+Batches 13, 14 and 15 above shipped in one commit (4518014, run 48167594517).

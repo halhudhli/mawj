@@ -190,6 +190,7 @@ enum Route: Hashable {
     case youtube
     case secondScreen
     case plugins
+    case franchises
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

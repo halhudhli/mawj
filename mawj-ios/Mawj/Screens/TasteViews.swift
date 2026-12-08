@@ -10,6 +10,12 @@ struct TasteBentoView: View {
     @Environment(\.mawj) private var p
     @State private var actors: [(TmdbPerson, Int)] = []
     @State private var sharing: SharedImage?
+    /// Which watched titles each actor was in (for «تفاصيل الممثل»).
+    @State private var actorTitles: [Int: [String]] = [:]
+    @State private var actorDetail: TmdbPerson?
+    @State private var countries: [(String, Int)] = []
+    @State private var twin: String? = UserDefaults.standard.string(forKey: "taste.twin")
+    @State private var twinLoading = false
 
     private var logs: [WatchLog] { store.history }
 
@@ -38,7 +44,18 @@ struct TasteBentoView: View {
             .padding(20)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .task { await loadActors() }
+        .task { await loadActors(); await loadCountries() }
+        .sheet(item: $actorDetail) { a in
+            NavigationStack {
+                List {
+                    Section("شوهد في (\(actorTitles[a.id]?.count ?? 0))") { ForEach(actorTitles[a.id] ?? [], id: \.self) { Text($0) } }
+                    Button("صفحة الممثل") { actorDetail = nil; model.push(.person(a)) }
+                }
+                .navigationTitle(a.name)
+                .navigationBarTitleDisplayMode(.inline)
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(item: $sharing) { ShareSheet(items: [$0.image]) }
     }
 
@@ -58,6 +75,8 @@ struct TasteBentoView: View {
             tile { longestSeries }
             tile { kindsTile }
             if !actors.isEmpty { tile(span: true) { actorsTile } }
+            if !countries.isEmpty { tile(span: true) { worldTile } }
+            if Gemini.available { tile(span: true) { twinTile } }
         }
     }
 
@@ -147,7 +166,7 @@ struct TasteBentoView: View {
             Text("الممثلون الأكثر حضوراً").font(MawjFont.body(12)).foregroundStyle(p.accent)
             HStack(spacing: 12) {
                 ForEach(actors.prefix(5), id: \.0.id) { a, n in
-                    Button { model.push(.person(a)) } label: {
+                    Button { if store.feature(.tasteActorDetail) { actorDetail = a } else { model.push(.person(a)) } } label: {
                         VStack(spacing: 4) {
                             RemoteImage(url: a.photo).frame(width: 52, height: 52).clipShape(Circle())
                             Text(a.name).font(MawjFont.body(10)).foregroundStyle(p.ink).lineLimit(2).multilineTextAlignment(.center)
@@ -164,12 +183,74 @@ struct TasteBentoView: View {
     private func loadActors() async {
         let ids = Array(Set(logs.map(\.metaId).filter { $0.hasPrefix("tt") })).prefix(20)
         var count: [Int: (TmdbPerson, Int)] = [:]
+        var titles: [Int: [String]] = [:]
+        let names = Dictionary(logs.map { ($0.metaId, $0.name) }, uniquingKeysWith: { a, _ in a })
         for id in ids {
             guard let found = await Tmdb.find(imdb: id) else { continue }
             let t = TmdbTitle(id: found.0, mediaType: found.1, name: "", poster: nil, backdrop: nil, year: nil, score: nil)
-            for c in await Tmdb.cast(t, limit: 8) { count[c.id] = (count[c.id]?.0 ?? c, (count[c.id]?.1 ?? 0) + 1) }
+            for c in await Tmdb.cast(t, limit: 8) {
+                count[c.id] = (count[c.id]?.0 ?? c, (count[c.id]?.1 ?? 0) + 1)
+                titles[c.id, default: []].append(names[id] ?? id)
+            }
         }
+        actorTitles = titles
         actors = count.values.filter { $0.1 >= 2 }.sorted { $0.1 > $1.1 }
+    }
+
+    /// «خريطة العالم»: the countries of the titles watched.
+    private func loadCountries() async {
+        let ids = Array(Set(logs.map(\.metaId).filter { $0.hasPrefix("tt") })).prefix(30)
+        var count: [String: Int] = [:]
+        for id in ids {
+            guard let found = await Tmdb.find(imdb: id) else { continue }
+            let t = TmdbTitle(id: found.0, mediaType: found.1, name: "", poster: nil, backdrop: nil, year: nil, score: nil)
+            for c in Set(await Tmdb.countries(t)) { count[c, default: 0] += 1 }
+        }
+        countries = count.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }
+    }
+
+    private var worldTile: some View {
+        let most = countries.first?.1 ?? 1
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("خريطة العالم · \(countries.count) دولة").font(MawjFont.body(12)).foregroundStyle(p.accent)
+            ForEach(countries.prefix(6), id: \.0) { code, n in
+                HStack(spacing: 8) {
+                    Text(ActorExtras.flag(code)).font(.system(size: 18))
+                    Text(Locale(identifier: "ar").localizedString(forRegionCode: code) ?? code).font(MawjFont.body(12)).foregroundStyle(p.ink)
+                        .frame(width: 96, alignment: .leading).lineLimit(1)
+                    GeometryReader { g in Capsule().fill(p.accent.opacity(0.8)).frame(width: max(6, g.size.width * CGFloat(n) / CGFloat(most))) }
+                        .frame(height: 7)
+                    Text("\(n)").font(MawjFont.body(11)).foregroundStyle(p.muted)
+                }
+            }
+        }
+    }
+
+    /// «توأم الذوق»: a well-known director, critic or film figure whose taste is closest (Gemini).
+    private var twinTile: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("توأم الذوق").font(MawjFont.body(12)).foregroundStyle(p.accent)
+            if twinLoading { MawjLoader() }
+            else if let twin { Text(twin).font(MawjFont.body(14)).foregroundStyle(p.ink).lineSpacing(4) }
+            else { Text("يُختار شخص معروف يشبه ذوقه هذا السجل.").font(MawjFont.body(12)).foregroundStyle(p.muted) }
+            Button(twin == nil ? "اكتشاف التوأم" : "↺ توأم آخر") { Task { await findTwin() } }
+                .font(MawjFont.body(12).weight(.bold)).foregroundStyle(p.ink)
+                .padding(.horizontal, 14).frame(minHeight: 44).background(p.ink.opacity(0.08), in: Capsule())
+                .disabled(twinLoading)
+        }
+    }
+
+    private func findTwin() async {
+        twinLoading = true
+        defer { twinLoading = false }
+        let sample = Array(Set(logs.map(\.name))).shuffled().prefix(40).joined(separator: "، ")
+        let prompt = "هذه عينة من أعمال تمت مشاهدتها: \(sample). وأكثر التصنيفات: \(topGenres.prefix(5).map(\.0).joined(separator: "، ")).\n" +
+            "اختر «توأم ذوق» واحداً: مخرج أو ناقد أو شخصية سينمائية معروفة ذوقها الأقرب لهذا السجل. اكتب سطرين فقط بالعربية وبصيغة المجهول: الاسم أولاً ثم السبب. بدون Markdown."
+        if case .success(let t) = await Gemini.ask(prompt, search: false) {
+            let clean = t.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            twin = clean
+            UserDefaults.standard.set(clean, forKey: "taste.twin")
+        }
     }
 
     @MainActor private func share() {

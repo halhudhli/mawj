@@ -212,7 +212,15 @@ struct LiveTvView: View {
         }
     }
 
-    private func play(_ ch: LiveChannel) {
+    private func play(_ chosen: LiveChannel) {
+        if chosen.stalkerCmd != nil {
+            Task { start(await live.playable(chosen)) }
+        } else {
+            start(chosen)
+        }
+    }
+
+    private func start(_ ch: LiveChannel) {
         live.lastWatched = ch.id
         let meta = MetaPreview(id: "live:\(ch.id)", type: "tv", name: ch.name, poster: ch.logo, background: nil, logo: ch.logo)
         let stream = Stream(addonName: ch.playlist ?? "البث المباشر", url: ch.url, name: ch.name, title: ch.name, headers: ch.headers)
@@ -231,6 +239,7 @@ struct LiveTvSourcesView: View {
     @State private var epg = ""
     @State private var importing = false
     @State private var x = LiveTv.shared.xtream
+    @State private var st = LiveTv.shared.stalker
 
     var body: some View {
         Form {
@@ -260,6 +269,15 @@ struct LiveTvSourcesView: View {
                 Button("حفظ الحساب") { live.xtream = x; changed() }
                 if live.xtream.configured { Button("إزالة الحساب", role: .destructive) { x = XtreamAccount(); live.xtream = x; changed() } }
             } header: { Text("حساب Xtream") } footer: { Text("تُحفظ بيانات الدخول في سلسلة مفاتيح الجهاز.") }
+            Section {
+                TextField("رابط البوابة (…/c أو portal.php)", text: $st.portal).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("عنوان MAC (00:1A:79:…)", text: $st.mac).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                TextField("اسم المستخدم (اختياري)", text: $st.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("كلمة المرور (اختيارية)", text: $st.password)
+                Toggle("مفعّلة", isOn: $st.enabled)
+                Button("حفظ البوابة") { live.stalker = st; changed() }
+                if live.stalker.configured { Button("إزالة البوابة", role: .destructive) { st = StalkerAccount(); live.stalker = st; changed() } }
+            } header: { Text("بوابة Stalker") } footer: { Text("بوابات MAG: القنوات وتصنيفاتها ودليل اليومين، ويُطلب رابط كل قناة عند تشغيلها. تُحفظ البيانات في سلسلة مفاتيح الجهاز.") }
             Section("دليل البرامج (XMLTV)") {
                 Toggle("اكتشاف الدليل من القوائم تلقائياً", isOn: $live.epgAuto)
                 ForEach(live.epgUrls, id: \.self) { Text($0).font(MawjFont.body(12)).lineLimit(1) }
