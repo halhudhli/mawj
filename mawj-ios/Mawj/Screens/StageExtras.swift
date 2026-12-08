@@ -455,3 +455,149 @@ struct NextStrip: View {
         rows = Array(got.sorted { $0.1.airDate < $1.1.airDate }.prefix(12))
     }
 }
+
+/// «خريطة المشاهدة»: one square per day for the last six months; the more watched, the darker.
+struct WatchHeatmap: View {
+    @Environment(Store.self) private var store
+    @Environment(\.mawj) private var p
+
+    var body: some View {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let start = cal.date(byAdding: .day, value: -181, to: today) ?? today
+        var minutes: [Date: Int] = [:]
+        for log in store.history where log.date >= start {
+            minutes[cal.startOfDay(for: log.date), default: 0] += max(log.minutes, 20)
+        }
+        let days = (0...181).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
+        let weeks = stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
+        let total = minutes.values.reduce(0, +)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(text: "خريطة المشاهدة")
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 3) {
+                    ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
+                        VStack(spacing: 3) {
+                            ForEach(week, id: \.self) { d in
+                                let m = minutes[d] ?? 0
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(m == 0 ? p.ink.opacity(0.07) : p.accent.opacity(min(1, 0.25 + Double(m) / 240)))
+                                    .frame(width: 13, height: 13)
+                            }
+                        }
+                    }
+                }
+                .environment(\.layoutDirection, .leftToRight)
+            }
+            .defaultScrollAnchor(.trailing)
+            .scrollIndicators(.hidden)
+            Text("\(total / 60) ساعة مشاهدة في آخر ستة أشهر").font(MawjFont.body(12)).foregroundStyle(p.muted)
+        }
+        .padding(16)
+        .background(Color(hex: 0x0D1620), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.accent.opacity(0.16), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// «مذكراتي» as «دفتر الرحلة»: every watch with its date in the margin, its rating and note, on ruled
+/// lines like a captain's logbook.
+struct WatchDiary: View {
+    @Environment(Store.self) private var store
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+    @State private var all = false
+
+    var body: some View {
+        let list = Array(store.history.sorted { $0.date > $1.date }.prefix(all ? 200 : 8))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                SectionTitle(text: "مذكراتي")
+                Spacer()
+                if store.history.count > 8 {
+                    Button(all ? "أقل" : "الكل") { withAnimation { all.toggle() } }
+                        .font(MawjFont.body(13)).foregroundStyle(p.accent).frame(minHeight: 44)
+                }
+            }
+            .padding(.bottom, 8)
+            ForEach(list) { log in
+                Button { model.push(.detail(log.preview)) } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(log.date.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "ar"))))
+                            .font(MawjFont.body(11)).foregroundStyle(p.accent).frame(width: 54, alignment: .leading)
+                        Rectangle().fill(p.accent.opacity(0.35)).frame(width: 1)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(log.name + (log.season > 0 ? " · م\(log.season) ح\(log.episode)" : ""))
+                                .font(MawjFont.body(14)).foregroundStyle(p.ink).lineLimit(1)
+                            let note = store.notes[log.metaId]
+                            let r = store.ratings[log.metaId]
+                            if r != nil || note != nil {
+                                Text([r.map { "☾ \($0)/10" }, note].compactMap { $0 }.joined(separator: " · "))
+                                    .font(MawjFont.body(12)).foregroundStyle(p.muted).lineLimit(2)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .bottom) { Rectangle().fill(p.ink.opacity(0.08)).frame(height: 1) }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .background(Color(hex: 0x0D1620), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.accent.opacity(0.16), lineWidth: 1))
+    }
+}
+
+/// «السلاسل»: the film's parts in watching order, with a mark on the ones already watched.
+struct FranchiseRow: View {
+    let collectionId: Int
+    let current: String
+    @Environment(Store.self) private var store
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+    @State private var data: (name: String, parts: [TmdbTitle])?
+    @State private var opening: Int?
+
+    var body: some View {
+        Group {
+            if let data, data.parts.count > 1 {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle(text: data.name.isEmpty ? "السلسلة" : data.name)
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: 14) {
+                            ForEach(Array(data.parts.enumerated()), id: \.element.id) { i, t in
+                                let seen = store.history.contains { $0.name.lowercased() == t.name.lowercased() }
+                                Button { Task { await open(t) } } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        ZStack(alignment: .topLeading) {
+                                            PosterCard(meta: MetaPreview(id: "tmdb:\(t.id)", type: "movie", name: t.name, poster: t.poster, year: t.year), width: 108)
+                                            if seen {
+                                                Image(systemName: "checkmark.circle.fill").foregroundStyle(p.accent).padding(6)
+                                                    .accessibilityLabel("تمت مشاهدته")
+                                            }
+                                            if opening == t.id { MawjLoader().frame(maxWidth: .infinity, maxHeight: .infinity) }
+                                        }
+                                        Text("الجزء \(i + 1)").font(MawjFont.body(11)).foregroundStyle(t.name == current ? p.accent : p.muted)
+                                    }
+                                }
+                                .buttonStyle(PressStyle())
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+        }
+        .task(id: collectionId) { data = await Tmdb.collection(collectionId) }
+    }
+
+    private func open(_ t: TmdbTitle) async {
+        opening = t.id
+        defer { opening = nil }
+        guard let imdb = await Tmdb.imdbId(t) else { model.show("تعذّر فتح هذا العمل."); return }
+        model.push(.detail(MetaPreview(id: imdb, type: "movie", name: t.name, poster: t.poster, background: t.backdrop, year: t.year)))
+    }
+}

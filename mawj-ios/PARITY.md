@@ -52,7 +52,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Personal notes, watched outside | TitleNotes | done (batch 2) | notes in UserDefaults (in the backup) |
 | Parents guide | CompanionCard (Gemini) | done (batch 3) | |
 | رفيق موج: free question, trivia, character guide, parents guide, soundtrack, filming locations, book vs screen, ending explained | CompanionCard | done (batch 3) | Gemini key now passed to the iOS build from LUXO_GEMINI_KEY (length only in logs); links to maps/music apps not yet tappable |
-| Franchises (collections of parts) | — | missing | TMDB collections |
+| Franchises (collections of parts) | FranchiseRow «السلاسل» | done (batch 4) | films via TMDB collections; anime/series franchises missing |
 | Quotes saved from the player | — | missing | |
 
 ## Person and company pages
@@ -69,7 +69,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Tablet | Swift | Status | Note |
 |---|---|---|---|
 | Sources sheet, filters, badges, RD / TorBox | StreamsView | done | |
-| Stream ranking, hide CAM, compact stream info | — | partial | ranking by quality only |
+| Stream ranking, hide CAM | switches «ترتيب المصادر حسب الجودة»، «إخفاء نسخ الكام» | done (batch 4) | |
+| Compact stream info | — | missing | |
 | Smart source (auto pick) | bestSource | partial | |
 | Play on TV | done | done | |
 | Download | Downloads | done | background URLSession بدل WorkManager |
@@ -81,7 +82,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 |---|---|---|---|
 | Player look (top row, gold ring, glass dock, skip pill) | stage controls | done | |
 | «المزيد» as «أدوات موج» tiles in groups | toolsSheet | done (batch 1) | |
-| Subtitles from file, encoding fix, delay per title, fonts | partial | partial | delay per title missing; encoding via mpv sub-codepage |
+| Subtitles from file, encoding fix, delay per title, fonts | done | done | encoding via mpv sub-codepage=auto بدل محلّل الترميز في أندرويد |
+| Series memory (audio, subtitle, speed per series) | seriesMemory | done (batch 4) | UserDefaults per title |
 | Episode quiz, who in scene | «أدوات موج» tiles → Gemini | done (batch 3) | |
 | Subtitle translate (Gemini), companion voice | — | missing | |
 | Audio FX, colors, A-B, screenshot, bookmarks, sleep, stall guard, skip intro | done | done | |
@@ -108,7 +110,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 |---|---|---|---|
 | Library, lists, custom lists | done | done | |
 | Profile hub (Mawj Pass, halls), membership card, profile cover | ProfileView | partial | |
-| ذوقي: taste bento, heatmap, diary/journal log, achievements, challenge, wrapped, tier list, unfinished, time budget | partial | partial | bento, heatmap, diary missing |
+| ذوقي: heatmap, diary as journal log, achievements, challenge, wrapped, tier list, unfinished, time budget | ProfileView | done (heatmap, diary: batch 4) | |
+| Taste bento | — | missing | |
 | Kids profile + daily limit, private mode | done | done | |
 | Watch together | — | missing | |
 | Guess game, choice wheel | wheel done | partial | |
@@ -129,8 +132,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 ## Look touches
 
 moonRatings, horizonLine, finishedStamp, mawjWorlds, worldVideo, themeByTime, mawjPlayerLook,
-mawjAnimatedIcons — done. moonLoader, islandsChart, ticketCards, filmGrain, journalLog, sceneArt,
-swashTitles, posterRotate, animatedCatalog, heroTilt, timeTint, ambient sea / UI sounds — missing.
+mawjAnimatedIcons — done. moonLoader, filmGrain, sceneArt, swashTitles, journalLog, ticketCards (the «التالي» strip) — done (batch 4).
+islandsChart (needs collections), posterRotate, animatedCatalog, heroTilt, timeTint, ambient sea / UI sounds — missing.
 
 ## n/a on iOS
 

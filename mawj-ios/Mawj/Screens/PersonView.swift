@@ -43,7 +43,7 @@ struct PersonView: View {
                 } else if failed {
                     ErrorState(message: "تعذّر جلب صفحة الممثل.") { Task { await load() } }.padding(20)
                 } else {
-                    ProgressView().tint(p.accent).frame(maxWidth: .infinity).padding(40)
+                    MawjLoader().frame(maxWidth: .infinity).padding(40)
                 }
             }
             .padding(.bottom, 40)
@@ -238,7 +238,7 @@ struct PersonView: View {
         Button { Task { await open(t) } } label: {
             ZStack {
                 PosterCard(meta: MetaPreview(id: "tmdb:\(t.id)", type: t.mediaType == "tv" ? "series" : "movie", name: t.name, poster: t.poster, year: t.year), width: width)
-                if opening == t.id { ProgressView().tint(p.accent) }
+                if opening == t.id { MawjLoader() }
             }
         }
         .buttonStyle(PressStyle())

@@ -319,7 +319,7 @@ struct CatalogView: View {
                 }
             }
             .padding(16)
-            if loading { ProgressView().tint(p.accent).padding() }
+            if loading { MawjLoader().padding() }
         }
         .navigationTitle(def.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -399,7 +399,7 @@ struct BecauseRow: View {
                                 Button { Task { await open(t) } } label: {
                                     ZStack {
                                         PosterCard(meta: MetaPreview(id: "tmdb:\(t.id)", type: t.mediaType == "tv" ? "series" : "movie", name: t.name, poster: t.poster, year: t.year))
-                                        if opening == t.id { ProgressView().tint(p.accent) }
+                                        if opening == t.id { MawjLoader() }
                                     }
                                 }
                                 .buttonStyle(PressStyle())

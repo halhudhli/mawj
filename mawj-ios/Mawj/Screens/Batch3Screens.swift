@@ -52,14 +52,14 @@ struct StudioView: View {
                             ZStack {
                                 PosterCard(meta: MetaPreview(id: "tmdb:\(t.id)", type: t.mediaType == "tv" ? "series" : "movie",
                                                              name: t.name, poster: t.poster, year: t.year), width: 108)
-                                if opening == t.id { ProgressView().tint(p.accent) }
+                                if opening == t.id { MawjLoader() }
                             }
                         }
                         .buttonStyle(PressStyle())
                         .onAppear { if t.id == items.last?.id { Task { await more() } } }
                     }
                 }
-                if loading { ProgressView().tint(p.accent).frame(maxWidth: .infinity).padding() }
+                if loading { MawjLoader().frame(maxWidth: .infinity).padding() }
             }
             .padding(20)
         }
@@ -493,7 +493,7 @@ struct RemoteView: View {
             HStack {
                 SectionTitle(text: "الشاشات القريبة")
                 Spacer()
-                if remote.scanning { ProgressView().tint(p.accent) } else {
+                if remote.scanning { MawjLoader() } else {
                     Button("بحث مجدداً") { Task { await remote.scan() } }.font(MawjFont.body(13)).frame(minHeight: 44)
                 }
             }

@@ -21,12 +21,14 @@ struct StreamsView: View {
         order.flatMap { groups[$0] ?? [] }
             .filter { s in filter.map { s.addonName == $0 } ?? true }
             .sorted { a, b in
+                // «ترتيب المصادر حسب الجودة»: off keeps each addon's own order.
+                guard store.feature(.streamRanking) else { return false }
                 if a.cached != b.cached { return a.cached }
                 if a.quality != b.quality { return a.quality > b.quality }
                 if (a.dolbyVision || a.hdr) != (b.dolbyVision || b.hdr) { return a.dolbyVision || a.hdr }
                 return a.sizeBytes > b.sizeBytes
             }
-            .filter { $0.source != "CAM" }
+            .filter { !store.feature(.hideCamReleases) || !["CAM", "TS", "TELESYNC", "HDCAM"].contains(($0.source ?? "").uppercased()) }
             .filter { debrid || !$0.isTorrent }
     }
 
@@ -76,7 +78,7 @@ struct StreamsView: View {
                     }
                     if !pending.isEmpty {
                         HStack(spacing: 10) {
-                            ProgressView().tint(p.accent)
+                            MawjLoader()
                             Text("يُبحث في \(pending.count) من الإضافات…").font(MawjFont.body(13)).foregroundStyle(p.muted)
                         }
                         .frame(maxWidth: .infinity)
@@ -126,7 +128,7 @@ struct StreamsView: View {
     private func row(_ s: Stream, best: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                if resolving == s.id { ProgressView().tint(p.accent).controlSize(.small) }
+                if resolving == s.id { MawjLoader().controlSize(.small) }
                 if best { Chip(text: "✦ الأفضل", strong: true) }
                 if s.isTorrent { Chip(text: Debrid.label) }
                 if let q = s.qualityLabel { Chip(text: q, strong: !best && s.quality >= 2160) }

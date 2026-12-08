@@ -206,11 +206,16 @@ struct EmptyState: View {
     let title: String
     let detail: String
     @Environment(\.mawj) private var p
+    @Environment(Store.self) private var store: Store?
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 40)).foregroundStyle(p.accent.opacity(0.8))
-                .symbolEffect(.pulse, options: .repeating)
+            if store?.feature(.sceneArt) ?? false {
+                SceneArt(kind: symbol.contains("wifi") ? .lighthouse : (symbol.contains("magnifyingglass") ? .net : .boat))
+            } else {
+                Image(systemName: symbol).font(.system(size: 40)).foregroundStyle(p.accent.opacity(0.8))
+                    .symbolEffect(.pulse, options: .repeating)
+            }
             Text(title).font(MawjFont.heading(20)).foregroundStyle(p.ink)
             Text(detail).font(MawjFont.body(14)).foregroundStyle(p.muted).multilineTextAlignment(.center)
         }
@@ -298,5 +303,109 @@ struct MoonRating: View {
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement()
         .accessibilityLabel("التقييم \(String(format: "%.1f", value)) من ١٠")
+    }
+}
+
+/// «التحميل بأطوار القمر»: a moon passing from crescent to full and back, in place of the spinner.
+struct MawjLoader: View {
+    @Environment(\.mawj) private var p
+    @Environment(Store.self) private var store: Store?
+
+    var body: some View {
+        if store?.feature(.moonLoader) ?? true {
+            TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+                let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4
+                let lit = 0.5 - 0.5 * cos(t * 2 * .pi) // 0 new → 1 full → 0
+                Canvas { g, size in
+                    let r = min(size.width, size.height) / 2
+                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                    let disc = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+                    g.fill(disc, with: .color(p.ink.opacity(0.12)))
+                    // The lit part: the disc minus a second disc that slides across it.
+                    var shade = Path(ellipseIn: CGRect(x: c.x - r + CGFloat(lit) * r * 2.1, y: c.y - r, width: r * 2, height: r * 2))
+                    shade = disc.subtracting(shade)
+                    g.fill(shade, with: .color(p.accent))
+                }
+                .frame(width: 30, height: 30)
+            }
+            .accessibilityLabel("جارٍ التحميل")
+        } else {
+            ProgressView().tint(p.accent)
+        }
+    }
+}
+
+/// «ملمس الفيلم»: very faint still grain over the background.
+struct FilmGrain: View {
+    var body: some View {
+        Canvas { g, size in
+            var rng = SystemRandomNumberGenerator()
+            let count = Int(size.width * size.height / 90)
+            for _ in 0..<count {
+                let x = CGFloat.random(in: 0..<size.width, using: &rng)
+                let y = CGFloat.random(in: 0..<size.height, using: &rng)
+                let a = Double.random(in: 0.02...0.07, using: &rng)
+                g.fill(Path(CGRect(x: x, y: y, width: 1, height: 1)), with: .color(.white.opacity(a)))
+            }
+        }
+        .drawingGroup()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// «رسومات الصفحات الفارغة»: a boat for empty lists, a lighthouse when offline, an empty net when a
+/// search finds nothing.
+struct SceneArt: View {
+    enum Kind { case boat, lighthouse, net }
+    let kind: Kind
+    @Environment(\.mawj) private var p
+
+    var body: some View {
+        Canvas { g, size in
+            let w = size.width, h = size.height
+            let ink = GraphicsContext.Shading.color(p.accent)
+            let stroke = StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+            // The sea line.
+            var sea = Path()
+            sea.move(to: CGPoint(x: 0, y: h * 0.8))
+            for i in 0..<6 {
+                let x0 = w * CGFloat(i) / 6, x1 = w * CGFloat(i + 1) / 6
+                sea.addQuadCurve(to: CGPoint(x: x1, y: h * 0.8), control: CGPoint(x: (x0 + x1) / 2, y: h * (i % 2 == 0 ? 0.74 : 0.86)))
+            }
+            g.stroke(sea, with: .color(p.accent.opacity(0.5)), style: stroke)
+            switch kind {
+            case .boat:
+                var hull = Path()
+                hull.move(to: CGPoint(x: w * 0.3, y: h * 0.62)); hull.addLine(to: CGPoint(x: w * 0.7, y: h * 0.62))
+                hull.addLine(to: CGPoint(x: w * 0.62, y: h * 0.74)); hull.addLine(to: CGPoint(x: w * 0.38, y: h * 0.74)); hull.closeSubpath()
+                g.stroke(hull, with: ink, style: stroke)
+                var mast = Path(); mast.move(to: CGPoint(x: w * 0.5, y: h * 0.62)); mast.addLine(to: CGPoint(x: w * 0.5, y: h * 0.2))
+                g.stroke(mast, with: ink, style: stroke)
+                var sail = Path(); sail.move(to: CGPoint(x: w * 0.5, y: h * 0.24)); sail.addLine(to: CGPoint(x: w * 0.66, y: h * 0.56)); sail.addLine(to: CGPoint(x: w * 0.5, y: h * 0.56)); sail.closeSubpath()
+                g.fill(sail, with: .color(p.accent.opacity(0.25))); g.stroke(sail, with: ink, style: stroke)
+            case .lighthouse:
+                var tower = Path()
+                tower.move(to: CGPoint(x: w * 0.42, y: h * 0.74)); tower.addLine(to: CGPoint(x: w * 0.46, y: h * 0.3))
+                tower.addLine(to: CGPoint(x: w * 0.54, y: h * 0.3)); tower.addLine(to: CGPoint(x: w * 0.58, y: h * 0.74)); tower.closeSubpath()
+                g.stroke(tower, with: ink, style: stroke)
+                g.fill(Path(CGRect(x: w * 0.45, y: h * 0.18, width: w * 0.1, height: h * 0.12)), with: .color(p.accent.opacity(0.6)))
+                var beam = Path(); beam.move(to: CGPoint(x: w * 0.55, y: h * 0.24)); beam.addLine(to: CGPoint(x: w * 0.95, y: h * 0.12)); beam.addLine(to: CGPoint(x: w * 0.95, y: h * 0.34)); beam.closeSubpath()
+                g.fill(beam, with: .color(p.accent.opacity(0.12)))
+            case .net:
+                var net = Path()
+                for i in 0...5 {
+                    let x = w * (0.3 + 0.08 * CGFloat(i))
+                    net.move(to: CGPoint(x: x, y: h * 0.25)); net.addLine(to: CGPoint(x: w * 0.5 + (x - w * 0.5) * 0.5, y: h * 0.7))
+                }
+                for j in 0...4 {
+                    let y = h * (0.25 + 0.11 * CGFloat(j)); let k = 1 - 0.5 * CGFloat(j) / 4
+                    net.move(to: CGPoint(x: w * 0.5 - w * 0.2 * k, y: y)); net.addLine(to: CGPoint(x: w * 0.5 + w * 0.2 * k, y: y))
+                }
+                g.stroke(net, with: .color(p.accent.opacity(0.7)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+            }
+        }
+        .frame(width: 140, height: 100)
+        .accessibilityHidden(true)
     }
 }

@@ -46,7 +46,7 @@ struct SearchView: View {
                     if store.feature(.describeSearch) && Gemini.available && query.split(separator: " ").count >= 3 {
                         // «البحث بالوصف»: a description becomes the title's name.
                         Button { Task { await byDescription() } } label: {
-                            if describing { ProgressView().tint(p.accent) } else { Image(systemName: "sparkles").foregroundStyle(p.accent) }
+                            if describing { MawjLoader() } else { Image(systemName: "sparkles").foregroundStyle(p.accent) }
                         }
                         .accessibilityLabel("البحث بالوصف")
                         .frame(width: 44, height: 44)
@@ -92,7 +92,7 @@ struct SearchView: View {
                     }
                     .padding(.horizontal, 20)
                 }
-                if searching { ProgressView().tint(p.accent).frame(maxWidth: .infinity).padding() }
+                if searching { MawjLoader().frame(maxWidth: .infinity).padding() }
                 if !searching && query.count >= 2 && results.isEmpty {
                     EmptyState(symbol: "sparkle.magnifyingglass", title: "لا نتائج", detail: "يُقترح البحث بكلمة أقصر أو بالاسم الإنجليزي.")
                 }

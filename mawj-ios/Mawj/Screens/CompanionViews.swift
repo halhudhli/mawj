@@ -147,7 +147,7 @@ struct CompanionAnswerSheet: View {
                     GoldButton(title: "إعادة المحاولة", symbol: "arrow.clockwise") { Task { await load() } }
                 } else {
                     HStack(spacing: 10) {
-                        ProgressView().tint(p.accent)
+                        MawjLoader()
                         Text("يُجهَّز الرد…").font(MawjFont.body(14)).foregroundStyle(.white.opacity(0.7))
                     }
                 }

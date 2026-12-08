@@ -47,6 +47,7 @@ struct DetailView: View {
                     if let extras, !extras.cast.isEmpty || !extras.crew.isEmpty { castRow(extras) }
                     else if let meta, !meta.cast.isEmpty || !meta.directors.isEmpty { people(meta) }
                     if let meta, m.isSeries, !meta.videos.isEmpty { episodes(meta) }
+                    if store.feature(.franchises), let cid = extras?.collectionId { FranchiseRow(collectionId: cid, current: m.name) }
                     if let extras, !extras.similar.isEmpty { similarRow(extras.similar) }
                     if let extras, !extras.studios.isEmpty || !extras.networks.isEmpty {
                         CompanyChips(companies: extras.networks + extras.studios)
@@ -121,7 +122,7 @@ struct DetailView: View {
                     RemoteImage(url: logo, contentMode: .fit)
                         .frame(width: stageWidth * (pad ? 0.56 : 0.6), height: pad ? 72 : 80)
                 } else {
-                    let arabic = m.name.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+                    let arabic = store.feature(.swashTitles) && m.name.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
                     Text(m.name)
                         .font(arabic ? MawjFont.logo(pad ? 40 : 46) : MawjFont.title(pad ? 36 : 44))
                         .foregroundStyle(p.ink)
@@ -277,7 +278,7 @@ struct DetailView: View {
                             ZStack {
                                 PosterCard(meta: MetaPreview(id: "tmdb:\(t.id)", type: t.mediaType == "tv" ? "series" : "movie", name: t.name,
                                                              poster: t.poster, year: t.year), width: 108)
-                                if opening == t.id { ProgressView().tint(p.accent) }
+                                if opening == t.id { MawjLoader() }
                             }
                         }
                         .buttonStyle(PressStyle())

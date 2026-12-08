@@ -49,6 +49,7 @@ final class PlayerModel: PlayerSystemControlHandler {
     @ObservationIgnored private var lastSaved = Date.distantPast
     @ObservationIgnored private var started = false
     @ObservationIgnored private var autoSubPicked = false
+    @ObservationIgnored private var memoryApplied = false
     @ObservationIgnored weak var store: Store?
     @ObservationIgnored weak var account: Account?
     @ObservationIgnored private var countdownTask: Task<Void, Never>?
@@ -129,6 +130,7 @@ final class PlayerModel: PlayerSystemControlHandler {
         if audioTracks.count != vc.audioTracks.count || audioTracks.map(\.selected) != vc.audioTracks.map(\.selected) { audioTracks = vc.audioTracks }
         if subtitleTracks.count != vc.subtitleTracks.count || subtitleTracks.map(\.selected) != vc.subtitleTracks.map(\.selected) { subtitleTracks = vc.subtitleTracks }
         pickArabicIfNeeded()
+        applySeriesMemory()
         if chapters.isEmpty && duration > 0 && !loading { chapters = vc.chapterList() }
         // «منع تعليق الفيديو»: a source that keeps loading gets an offer to pick another.
         if loading && error.isEmpty { if Date().timeIntervalSince(loadingSince) > 20 { stalled = true } } else { loadingSince = Date(); if stalled && !loading { stalled = false } }
@@ -184,14 +186,21 @@ final class PlayerModel: PlayerSystemControlHandler {
     func seek(by seconds: Int) { vc.seekByMs(Int64(seconds) * 1000) }
     func seek(to ms: Int64) { vc.seekToMs(ms); position = ms }
 
-    func setSpeed(_ s: Float) { vc.setSpeed(s); speed = s }
+    func setSpeed(_ s: Float) {
+        vc.setSpeed(s); speed = s
+        // «ذاكرة إعدادات كل مسلسل».
+        if store?.feature(.seriesMemory) == true { UserDefaults.standard.set(Double(s), forKey: "speed:\(request.meta.id)") }
+    }
 
     func toggleZoom() {
         zoomFill.toggle()
         vc.setResize(zoomFill ? 2 : 0)
     }
 
-    func selectAudio(_ t: TrackInfo) { vc.selectAudio(t.id) }
+    func selectAudio(_ t: TrackInfo) {
+        vc.selectAudio(t.id)
+        if store?.feature(.seriesMemory) == true { UserDefaults.standard.set(t.lang, forKey: "audiolang:\(request.meta.id)") }
+    }
 
     func selectSubtitle(_ t: TrackInfo?) {
         autoSubPicked = true
@@ -285,6 +294,18 @@ final class PlayerModel: PlayerSystemControlHandler {
         addonSubtitles = list.sorted { a, b in
             let pa = a.lang.lowercased().hasPrefix(pref), pb = b.lang.lowercased().hasPrefix(pref)
             return pa != pb ? pa : a.label < b.label
+        }
+    }
+
+    /// «ذاكرة إعدادات كل مسلسل»: the speed and audio language last chosen for this title come back.
+    private func applySeriesMemory() {
+        guard !memoryApplied, let store, store.feature(.seriesMemory), !loading, duration > 0 else { return }
+        memoryApplied = true
+        let d = UserDefaults.standard
+        if let s = d.object(forKey: "speed:\(request.meta.id)") as? Double, abs(s - 1) > 0.01 { vc.setSpeed(Float(s)); speed = Float(s) }
+        if let lang = d.string(forKey: "audiolang:\(request.meta.id)"), !lang.isEmpty,
+           let t = audioTracks.first(where: { $0.lang == lang }), !t.selected {
+            vc.selectAudio(t.id)
         }
     }
 

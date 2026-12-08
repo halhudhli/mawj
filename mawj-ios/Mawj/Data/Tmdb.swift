@@ -15,6 +15,8 @@ struct TmdbExtras: Hashable {
     var studios: [TmdbCompany]
     var networks: [TmdbCompany]
     var certification: String?
+    /// The film's collection (its parts), for «السلاسل».
+    var collectionId: Int? = nil
 }
 
 /// A studio (production company) or a TV network; its page lists its titles.
@@ -123,7 +125,15 @@ enum Tmdb {
             cast: cast, crew: creators + crew, trailerKey: trailer?.str("key"), similar: similar,
             studios: o.arr("production_companies").prefix(4).compactMap { company($0, kind: "company") },
             networks: o.arr("networks").compactMap { company($0, kind: "network") },
-            certification: cert)
+            certification: cert,
+            collectionId: o.obj("belongs_to_collection")?.int("id"))
+    }
+
+    /// «السلاسل»: a collection's parts in release order.
+    static func collection(_ id: Int) async -> (name: String, parts: [TmdbTitle])? {
+        guard available, let o = await get("/collection/\(id)", ttl: 86400) else { return nil }
+        let parts = o.arr("parts").compactMap { title($0, kind: "movie") }.sorted { ($0.year ?? "9999") < ($1.year ?? "9999") }
+        return (o.str("name") ?? "", parts)
     }
 
     /// The IMDb id of a TMDB title, to open it through the addons.

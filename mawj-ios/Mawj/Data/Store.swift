@@ -18,7 +18,8 @@ enum Feature: String, CaseIterable, Identifiable {
     case personPage, actorProgress, actorStartHere, actorMarathon, actorPhotosYears, actorVoiceRoles
     case personalNotes, watchedOutside, heroTrailer
     case companion, trivia, soundtrack, filmingLocations, bookVsScreen, endingExplained, characterGuide, parentsGuide, describeSearch
-    case whoInScene, episodeQuiz
+    case whoInScene, episodeQuiz, seriesMemory, filmGrain, moonLoader, swashTitles, sceneArt
+    case streamRanking, hideCamReleases, heatmap, diary, franchises
 
     var id: String { rawValue }
 
@@ -98,6 +99,16 @@ enum Feature: String, CaseIterable, Identifiable {
         case .describeSearch: "البحث بالوصف"
         case .whoInScene: "من في المشهد؟"
         case .episodeQuiz: "اختبار الحلقة"
+        case .seriesMemory: "ذاكرة إعدادات كل مسلسل"
+        case .filmGrain: "ملمس الفيلم"
+        case .moonLoader: "التحميل بأطوار القمر"
+        case .swashTitles: "اسم العمل بخط الشعار"
+        case .sceneArt: "رسومات الصفحات الفارغة"
+        case .streamRanking: "ترتيب المصادر حسب الجودة"
+        case .hideCamReleases: "إخفاء نسخ الكام"
+        case .heatmap: "خريطة المشاهدة"
+        case .diary: "مذكراتي"
+        case .franchises: "السلاسل"
         }
     }
 
@@ -177,6 +188,16 @@ enum Feature: String, CaseIterable, Identifiable {
         case .describeSearch: "يُكتب وصف العمل (مثل «رجل عالق في المريخ») فيظهر العمل."
         case .whoInScene: "من أدوات المشغّل: تُلتقط الصورة الحالية ويُتعرَّف على الممثلين الظاهرين فيها وشخصياتهم (عبر Gemini)."
         case .episodeQuiz: "من أدوات المشغّل: ثلاثة أسئلة خفيفة عن الحلقة التي انتهت (عبر Gemini)."
+        case .seriesMemory: "لغة الصوت والترجمة وسرعة التشغيل تُحفظ لكل مسلسل وتُطبَّق تلقائياً في حلقاته."
+        case .filmGrain: "حبيبات ثابتة خفيفة جداً فوق الخلفية."
+        case .moonLoader: "علامة التحميل قمر يمر من هلال إلى بدر بدل الدائرة الدوّارة."
+        case .swashTitles: "الاسم العربي في صفحة العمل بخط الشعار."
+        case .sceneArt: "قارب للقوائم الفارغة، ومنارة لانقطاع الاتصال، وشبكة فارغة للبحث بلا نتائج."
+        case .streamRanking: "الجاهز على خدمة التخزين أولاً، ثم الدقة الأعلى والنسخ النظيفة."
+        case .hideCamReleases: "تُشال نسخ CAM وTS المصوّرة من السينما."
+        case .heatmap: "مربعات آخر ستة أشهر في «حسابي»، وكلما زادت المشاهدة صار المربع أغمق."
+        case .diary: "كل المشاهدات بالتاريخ مع التقييم والملاحظة، بشكل دفتر ربان."
+        case .franchises: "أجزاء الفيلم بترتيب المشاهدة مع علامة على ما تمت مشاهدته."
         }
     }
 
@@ -208,7 +229,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .heroTrailer: .look
         case .companion, .trivia, .soundtrack, .filmingLocations, .bookVsScreen, .endingExplained, .characterGuide, .parentsGuide: .title
         case .describeSearch: .discover
-        case .whoInScene, .episodeQuiz: .playback
+        case .whoInScene, .episodeQuiz, .seriesMemory: .playback
+        case .filmGrain, .moonLoader, .swashTitles, .sceneArt: .look
+        case .streamRanking, .hideCamReleases: .playback
+        case .heatmap, .diary: .discover
+        case .franchises: .title
         }
     }
 }

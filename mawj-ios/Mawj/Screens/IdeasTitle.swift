@@ -249,7 +249,7 @@ struct TitleIdeas: View {
             RemoteImage(url: url.replacingOccurrences(of: "/original/", with: "/w780/"))
                 .frame(width: width, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay { if busy == url { ProgressView().tint(p.accent) } }
+                .overlay { if busy == url { MawjLoader() } }
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel("صورة من العمل")

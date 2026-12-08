@@ -154,7 +154,7 @@ struct TimeBudgetView: View {
                 if !Tmdb.available {
                     EmptyState(symbol: "key", title: "يتطلب مفتاح TMDB", detail: "تعمل هذه الصفحة مع بيانات TMDB.")
                 } else if loading && items.isEmpty {
-                    ProgressView().tint(p.accent).frame(maxWidth: .infinity).padding(40)
+                    MawjLoader().frame(maxWidth: .infinity).padding(40)
                 } else if items.isEmpty {
                     EmptyState(symbol: "film", title: "لا توجد نتائج", detail: "يُجرَّب وقت آخر.")
                 } else {
@@ -162,7 +162,7 @@ struct TimeBudgetView: View {
                         ForEach(items) { t in
                             Button { Task { opening = t.id; await openTmdb(t, model: model); opening = nil } } label: {
                                 PosterCard(meta: MetaPreview(id: "tmdb:\(t.id)", type: "movie", name: t.name, poster: t.poster, year: t.year), width: 108)
-                                    .overlay { if opening == t.id { ProgressView().tint(p.accent) } }
+                                    .overlay { if opening == t.id { MawjLoader() } }
                             }
                             .buttonStyle(PressStyle())
                         }
@@ -260,7 +260,7 @@ struct UpcomingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if loading {
-                    ProgressView().tint(p.accent).frame(maxWidth: .infinity).padding(40)
+                    MawjLoader().frame(maxWidth: .infinity).padding(40)
                 } else if rows.isEmpty {
                     EmptyState(symbol: "ticket", title: "لا حلقات قادمة", detail: "تظهر هنا مواعيد الحلقات القادمة لمسلسلات «قائمتي».")
                 } else {

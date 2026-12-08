@@ -247,6 +247,9 @@ struct ProfileView: View {
                     .padding(16).mawjGlass()
                 }
 
+                if store.feature(.heatmap) && !store.history.isEmpty { WatchHeatmap() }
+                if store.feature(.diary) && !store.history.isEmpty { WatchDiary() }
+
                 ProfileIdeas()
 
                 SectionTitle(text: "الخصوصية والعائلة")
