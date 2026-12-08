@@ -382,13 +382,14 @@ struct MembershipCard: View {
         }
         .padding(22)
         .frame(maxWidth: 460, minHeight: 210, alignment: .leading)
-        .background(
+        .background {
             ZStack {
                 LinearGradient(colors: [p.accentLight, p.accent, p.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Circle().fill(.white.opacity(0.08)).frame(width: 260).offset(x: 140, y: -90)
                 Circle().fill(.white.opacity(0.06)).frame(width: 180).offset(x: -150, y: 100)
-            },
-            in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        }
         .shadow(color: p.accent.opacity(0.35), radius: 20, y: 10)
         // «ميلان البطاقة»: a slight turn with the device.
         .rotation3DEffect(.degrees(store.feature(.passTilt) ? Double(tilt.x) * 0.5 : 0), axis: (x: 0, y: 1, z: 0))

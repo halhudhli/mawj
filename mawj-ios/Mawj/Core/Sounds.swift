@@ -12,7 +12,7 @@ enum MawjSounds {
     nonisolated(unsafe) static var uiOn = false
     nonisolated(unsafe) static var seaOn = false
     /// «مستوى الأصوات» (0…1), the tablet's mawjSoundVolume.
-    nonisolated(unsafe) static var volume: Float = (UserDefaults.standard.object(forKey: "sounds.volume") as? Float) ?? 0.7 {
+    static var volume: Float = (UserDefaults.standard.object(forKey: "sounds.volume") as? Float) ?? 0.7 {
         didSet { players.values.forEach { $0.volume = 0.5 * volume }; sea?.volume = 0.25 * volume }
     }
     private static var opening: AVAudioPlayer?
