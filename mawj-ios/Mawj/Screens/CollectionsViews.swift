@@ -67,7 +67,8 @@ struct MawjIslands: View {
     }
 
     private func island(_ f: MawjFolder, chart: Bool) -> some View {
-        let shape = chart ? AnyShape(IslandShape(seed: f.id.hashValue)) : AnyShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        let seed: Int = f.id.unicodeScalars.reduce(7) { acc, u in (acc &* 31) &+ Int(u.value) }
+        let shape: AnyShape = chart ? AnyShape(IslandShape(seed: seed)) : AnyShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         return ZStack(alignment: chart ? .center : .bottomLeading) {
             p.elevated
             if let cover = f.coverImageUrl, !cover.isEmpty { RemoteImage(url: cover).opacity(0.45) }
@@ -90,10 +91,13 @@ struct IslandShape: Shape {
         var rng = SeededRandom(seed: UInt64(bitPattern: Int64(seed)))
         let n = 11
         let cx = r.midX, cy = r.midY
-        let pts: [CGPoint] = (0..<n).map { i in
-            let a = Double(i) / Double(n) * 2 * .pi
-            let k = 0.84 + rng.next() * 0.16
-            return CGPoint(x: cx + cos(a) * r.width / 2 * k, y: cy + sin(a) * r.height / 2 * k)
+        var pts: [CGPoint] = []
+        for i in 0..<n {
+            let a: Double = Double(i) / Double(n) * 2 * Double.pi
+            let k: Double = 0.84 + rng.next() * 0.16
+            let x: CGFloat = cx + CGFloat(cos(a) * k) * r.width / 2
+            let y: CGFloat = cy + CGFloat(sin(a) * k) * r.height / 2
+            pts.append(CGPoint(x: x, y: y))
         }
         var p = Path()
         let mid = { (a: CGPoint, b: CGPoint) in CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
