@@ -339,6 +339,7 @@ struct MawjLoader: View {
 struct FilmGrain: View {
     var body: some View {
         Canvas { g, size in
+            guard size.width >= 1, size.height >= 1 else { return }
             var rng = SystemRandomNumberGenerator()
             let count = Int(size.width * size.height / 90)
             for _ in 0..<count {
