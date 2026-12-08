@@ -126,8 +126,13 @@ struct RootView: View {
         ZStack {
             ForEach(Tab.allCases) { tab in
                 NavigationStack(path: model.path(tab)) {
+                    // The sea shows through every page, as on the tablet: the navigation
+                    // container's own opaque (black) background is cleared.
                     page(tab)
-                        .navigationDestination(for: Route.self) { route in destination(route) }
+                        .containerBackground(.clear, for: .navigation)
+                        .navigationDestination(for: Route.self) { route in
+                            destination(route).containerBackground(.clear, for: .navigation)
+                        }
                 }
                 .opacity(model.tab == tab ? 1 : 0)
                 .allowsHitTesting(model.tab == tab)
