@@ -129,7 +129,7 @@ struct ActorExtras: View {
             let c = UNMutableNotificationContent()
             c.title = "عيد ميلاد \(detail.name) 🎂"
             c.body = top.first.map { "اقتراح لليوم: «\($0.name)»." } ?? "يوم مناسب لمشاهدة أحد أعماله."
-            center.add(UNNotificationRequest(identifier: id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
+            try? await center.add(UNNotificationRequest(identifier: id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
         } else {
             center.removePendingNotificationRequests(withIdentifiers: [id])
         }
