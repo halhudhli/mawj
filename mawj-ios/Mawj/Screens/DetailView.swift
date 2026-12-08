@@ -33,6 +33,13 @@ struct DetailView: View {
                             .lineSpacing(4)
                             .onTapGesture { withAnimation(.easeInOut) { expanded.toggle() } }
                     }
+                    if store.feature(.mawjStage), let meta {
+                        // The tablet's title page: «خط الحلقات» and «لماذا قد يعجب».
+                        if m.isSeries && !meta.videos.isEmpty {
+                            MawjEpisodeLine(meta: meta, tmdbId: extras?.tmdbId) { pick($0, in: meta) }
+                        }
+                        MawjWhyCard(meta: meta, extras: extras)
+                    }
                     if let extras, !extras.cast.isEmpty || !extras.crew.isEmpty { castRow(extras) }
                     else if let meta, !meta.cast.isEmpty || !meta.directors.isEmpty { people(meta) }
                     if let meta, m.isSeries, !meta.videos.isEmpty { episodes(meta) }

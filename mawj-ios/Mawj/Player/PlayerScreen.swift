@@ -514,7 +514,13 @@ struct PlayerScreen: View {
             if let n = model.nextCountdown { nextCard(n) }
             if model.sleepStop { sleepCard }
             if model.askRating && model.nextCountdown == nil { ratingCard }
-            if let panel { side(panel).transition(.move(edge: .leading).combined(with: .opacity)) }
+            if let panel {
+                if panel == .more && store.feature(.mawjStage) {
+                    toolsSheet.transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    side(panel).transition(.move(edge: .leading).combined(with: .opacity))
+                }
+            }
         }
         .animation(.easeInOut(duration: 0.25), value: chrome)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: panel)
@@ -1016,6 +1022,133 @@ struct PlayerScreen: View {
             close()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { app.picking = pick }
         }
+    }
+
+    // MARK: «أدوات موج» — the tablet's «المزيد»: every tool by name, in groups, as tiles.
+
+    private struct ToolTileItem: Identifiable {
+        let id = UUID()
+        let name: String
+        var state: String? = nil
+        let symbol: String
+        var on = false
+        let action: () -> Void
+    }
+
+    private var toolGroups: [(String, [ToolTileItem])] {
+        var subs: [ToolTileItem] = [
+            ToolTileItem(name: "ترجمة من ملف", symbol: "doc.badge.plus") { panel = nil; importing = true },
+            ToolTileItem(name: "خط الترجمة", state: PlayerModel.subtitleFonts.first { $0.key == model.subtitleFont }?.title, symbol: "textformat") { panel = .fonts },
+        ]
+        subs.append(ToolTileItem(name: "توقيت الترجمة", state: String(format: "%+.1f ث", model.subDelay), symbol: "timer", on: model.subDelay != 0) { panel = .subtitles })
+        var picture: [ToolTileItem] = [
+            ToolTileItem(name: "الصوت", symbol: "speaker.wave.2.fill") { panel = .audio },
+        ]
+        if store.feature(.nightAudio) {
+            picture.append(ToolTileItem(name: "توضيح الحوار", state: model.audioFx == 1 ? "مفعّل" : nil, symbol: "person.wave.2", on: model.audioFx == 1) {
+                model.setAudioFx(model.audioFx == 1 ? 0 : 1)
+            })
+            picture.append(ToolTileItem(name: "صوت ليلي", state: model.audioFx == 2 ? "مفعّل" : nil, symbol: "moon.stars", on: model.audioFx == 2) {
+                model.setAudioFx(model.audioFx == 2 ? 0 : 2)
+            })
+        }
+        if store.feature(.pictureColors) {
+            let changed = !model.colors.values.allSatisfy { $0 == 0 }
+            picture.append(ToolTileItem(name: "ألوان الصورة", state: changed ? "معدّلة" : nil, symbol: "paintpalette", on: changed) { panel = .colors })
+        }
+        picture.append(ToolTileItem(name: "الأبعاد", state: model.zoomFill ? "تكبير" : "ملاءمة", symbol: "aspectratio", on: model.zoomFill) { model.toggleZoom() })
+        var moment: [ToolTileItem] = []
+        if store.feature(.bookmarks) {
+            moment.append(ToolTileItem(name: "علامة هنا", symbol: "bookmark.circle") { model.addBookmark(); app.show("حُفظت العلامة.") })
+            moment.append(ToolTileItem(name: "العلامات", state: model.bookmarks.isEmpty ? nil : "\(model.bookmarks.count)", symbol: "bookmark") { panel = .marks })
+        }
+        if store.feature(.screenshot) {
+            moment.append(ToolTileItem(name: "لقطة شاشة", symbol: "camera") {
+                panel = nil
+                Task { if let img = await model.screenshot() { shot = SharedImage(image: img) } else { app.show("تعذّر التقاط الصورة.") } }
+            })
+        }
+        if store.feature(.abLoop) {
+            moment.append(ToolTileItem(name: "تكرار مقطع", state: abLabel, symbol: "repeat", on: model.abA != nil) { model.cycleAB() })
+        }
+        var watch: [ToolTileItem] = []
+        if !model.chapters.isEmpty {
+            watch.append(ToolTileItem(name: "الفصول", state: "\(model.chapters.count)", symbol: "list.bullet.rectangle") { panel = .chapters })
+        }
+        if store.feature(.sleepTimer) {
+            let on = model.sleepAt != nil || model.sleepAtEnd
+            watch.append(ToolTileItem(name: "مؤقت النوم", state: on ? sleepLabel : nil, symbol: "bed.double", on: on) { panel = .sleep })
+        }
+        watch.append(ToolTileItem(name: "مصدر آخر", symbol: "arrow.triangle.branch") {
+            let pick = StreamPick(meta: model.request.meta, episode: model.request.episode, next: model.request.next)
+            close()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { app.picking = pick }
+        })
+        if store.feature(.remote) && MawjRemote.shared.paired != nil && !model.request.stream.isTorrent {
+            watch.append(ToolTileItem(name: "أكمل على الشاشة", symbol: "tv") {
+                panel = nil
+                let r = model.request
+                let pos = model.position
+                Task {
+                    let ok = await MawjRemote.shared.play(meta: r.meta, episode: r.episode, videoId: r.videoId, stream: r.stream, positionMs: pos)
+                    app.show(ok ? "أُرسل إلى \(MawjRemote.shared.paired?.name ?? "الشاشة")." : "تعذّر الوصول إلى الشاشة.")
+                    if ok { close() }
+                }
+            })
+        }
+        watch.append(ToolTileItem(name: "صورة داخل صورة", symbol: "pip.enter") { panel = nil; model.vc.startPictureInPicture() })
+        watch.append(ToolTileItem(name: "قفل الشاشة", symbol: "lock") { panel = nil; locked = true })
+        return [("الترجمة", subs), ("الصوت والصورة", picture), ("اللحظة", moment), ("المشاهدة", watch)].filter { !$0.1.isEmpty }
+    }
+
+    private var toolsSheet: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { panel = nil }
+            VStack(alignment: .leading, spacing: 0) {
+                Capsule().fill(.white.opacity(0.22)).frame(width: 44, height: 4).frame(maxWidth: .infinity).padding(.top, 12)
+                Text("أدوات موج").font(MawjFont.title(21)).foregroundStyle(Self.dockInk).padding(.top, 12).padding(.bottom, 10)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(toolGroups, id: \.0) { group in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(group.0).font(MawjFont.body(13).weight(.semibold)).foregroundStyle(p.accent)
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 124, maximum: 124), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+                                    ForEach(group.1) { t in toolTile(t) }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.bottom, 16)
+                }
+            }
+            .padding(.horizontal, 22)
+            .frame(maxWidth: 1000)
+            .frame(maxHeight: 340)
+            .background(Color(red: 11 / 255, green: 21 / 255, blue: 32 / 255).opacity(0.95), in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
+            .overlay(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).stroke(.white.opacity(0.08), lineWidth: 1))
+            .padding(.horizontal, 24)
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    private func toolTile(_ t: ToolTileItem) -> some View {
+        Button {
+            t.action()
+            bump()
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: t.symbol).font(.system(size: 21, weight: .medium)).foregroundStyle(t.on ? p.accent : Self.dockInk).frame(height: 24)
+                Text(t.name).font(MawjFont.body(12)).foregroundStyle(Self.dockInk).lineLimit(2).multilineTextAlignment(.center)
+                if let s = t.state { Text(s).font(MawjFont.body(10)).foregroundStyle(t.on ? p.accent : Self.dockMuted).lineLimit(1) }
+            }
+            .padding(10)
+            .frame(width: 124)
+            .frame(minHeight: 84)
+            .background(t.on ? p.accent.opacity(0.12) : .white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(t.on ? p.accent.opacity(0.5) : .white.opacity(0.07), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t.state.map { "\(t.name)، \($0)" } ?? t.name)
     }
 
     @ViewBuilder private var chapterList: some View {

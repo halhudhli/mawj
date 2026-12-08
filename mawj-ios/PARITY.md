@@ -1,0 +1,134 @@
+# Mawj Swift ↔ tablet parity
+
+The rule: the Apple version is the tablet version (mawjStage on). Only two things differ:
+the language (Swift) and the آيفون / آيباد / تلقائي switch. Each tablet feature is carried over
+whole, done the Apple way (UserDefaults / Keychain / Files app, background URLSession, the iOS
+player stack, share sheet, PiP, AirPlay). Where the mechanism differs it is noted.
+
+Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible on iOS, with the reason).
+
+## Navigation and tabs
+
+| Tablet | Swift | Status | Note |
+|---|---|---|---|
+| Tabs: الرئيسية، أفلام، مسلسلات، أنمي، القوائم، البحث، المكتبة، البث المباشر، الإعدادات | الرئيسية، أفلام، مسلسلات، البحث، المكتبة، الإعدادات | partial | أنمي is a chip on مسلسلات; القوائم and البث المباشر tabs missing |
+| Slim see-through rail (tablet width) | TabRail under the new look (آيباد) | done | |
+| Floating dock (phone width) | TabBar dock (آيفون) | done | |
+| Hide navigation on scroll (setting, off by default) | — | missing | |
+
+## Home
+
+| Tablet | Swift | Status | Note |
+|---|---|---|---|
+| «مدّ الليلة» stage | StageHero | done | |
+| Hero trailer (setting, off by default; YouTube resolved and played in-app) | — | missing | iOS: muted embedded YouTube player (WKWebView) instead of the Android stream resolver |
+| متابعة المشاهدة | ContinueRow | done | |
+| بوصلة المزاج | MawjMoodCompass | done (batch 1) | |
+| وش أشوف الليلة؟ (tonight card) | — | missing | |
+| الجزر (collections as islands) | — | missing | needs Nuvio collections (folders) — not in Swift |
+| Collections / folders, collection editor | — | missing | |
+| Catalog rows with horizon titles | CatalogRow | done | |
+| العد التنازلي on home, countdown page | ticket on title page | partial | |
+| لأنه تمت مشاهدة… | BecauseRow (hidden under the new look, as on the tablet) | done | |
+| Top 10 numerals (hidden under the new look) | TopTenRow | done | |
+| Discovery queue (swipe cards) | — | missing | |
+| Screensaver | — | missing | iOS: idle timer overlay inside the app |
+
+## Title page
+
+| Tablet | Swift | Status | Note |
+|---|---|---|---|
+| Stage, centred logo, genres | DetailView stage | done | |
+| خط الحلقات | MawjEpisodeLine | done (batch 1) | TMDB episode scores |
+| لماذا قد يعجب | MawjWhyCard | done (batch 1) | |
+| Episodes list, seasons | episodes() | done | |
+| Cast row → person page | castRow | partial | person page missing |
+| Similar / recommendations | similarRow | done | |
+| Companies chips → company page | CompanyChips → StudioPage | done | |
+| Media hub (backdrops, posters, logos, videos) | mediaGallery | partial | logos and videos missing |
+| Where to watch | done | done | |
+| Episode map, time left, countdown, calendar, release reminder | IdeasTitle | done | |
+| Share card | done | done | |
+| Parents guide, personal notes, watched outside | — | missing | |
+| Character guide, trivia, soundtrack, filming locations, book vs screen, ending explained | — | missing | need Gemini (key not yet passed to the iOS build) |
+| Franchises (collections of parts) | — | missing | TMDB collections |
+| Quotes saved from the player | — | missing | |
+
+## Person and company pages
+
+| Tablet | Swift | Status |
+|---|---|---|
+| Person page (photo, known for, collaborators, filters) and the actor extras (progress, start here, marathon, photos by year, voice roles, compare, six degrees, still quiz, world map, facts, birthday) | — | missing |
+| Company page («قاعة العرض» hall) | StudioPage (titles grid) | partial |
+
+## Streams
+
+| Tablet | Swift | Status | Note |
+|---|---|---|---|
+| Sources sheet, filters, badges, RD / TorBox | StreamsView | done | |
+| Stream ranking, hide CAM, compact stream info | — | partial | ranking by quality only |
+| Smart source (auto pick) | bestSource | partial | |
+| Play on TV | done | done | |
+| Download | Downloads | done | background URLSession بدل WorkManager |
+| Multi-connection download | — | missing | iOS: parallel ranged URLSession tasks |
+
+## Player
+
+| Tablet | Swift | Status | Note |
+|---|---|---|---|
+| Player look (top row, gold ring, glass dock, skip pill) | stage controls | done | |
+| «المزيد» as «أدوات موج» tiles in groups | toolsSheet | done (batch 1) | |
+| Subtitles from file, encoding fix, delay per title, fonts | partial | partial | delay per title missing; encoding via mpv sub-codepage |
+| Subtitle translate (Gemini), episode quiz, who in scene, companion | — | missing | need Gemini |
+| Audio FX, colors, A-B, screenshot, bookmarks, sleep, stall guard, skip intro | done | done | |
+| Picture pack (MEMC / Anime4K / deband), sound pack | — | missing | mpv filters on iOS where Metal allows |
+| Film reel while scrubbing | — | missing | |
+| GIF clip, scene wallpaper, share scene | — | missing | iOS: Photos / share sheet (no system wallpaper API — scene saved to Photos instead) |
+| Ambient glow | — | missing | |
+| Filler guide / skip | — | missing | |
+| Previously on | — | missing | needs Gemini |
+| External player | — | n/a | iOS: «فتح في» share sheet instead |
+| PiP | done | done | AVKit-style PiP via the mpv bridge |
+
+## Search
+
+| Tablet | Swift | Status |
+|---|---|---|
+| Search, suggestions, recents | done | done |
+| Describe search (voice), image search, quote finder | — | missing (Gemini) |
+
+## Library and profile
+
+| Tablet | Swift | Status | Note |
+|---|---|---|---|
+| Library, lists, custom lists | done | done | |
+| Profile hub (Mawj Pass, halls), membership card, profile cover | ProfileView | partial | |
+| ذوقي: taste bento, heatmap, diary/journal log, achievements, challenge, wrapped, tier list, unfinished, time budget | partial | partial | bento, heatmap, diary missing |
+| Kids profile + daily limit, private mode | done | done | |
+| Watch together | — | missing | |
+| Guess game, choice wheel | wheel done | partial | |
+| Anime season calendar (AniList) | — | missing | |
+| YouTube hall (with ad block) | — | missing | iOS: WKWebView with content rules |
+
+## Settings
+
+| Tablet page | Swift | Status |
+|---|---|---|
+| Account, profiles, Trakt, addons, plugins, media servers | account, addons, Trakt, services | partial (plugins, media servers missing) |
+| Appearance: worlds, theme by time, theme studio, splash, fonts, poster customization | worlds, theme studio | partial |
+| Playback, streams, continue watching, homescreen, meta screen settings | — | partial |
+| Notifications | التنبيهات | done (local notifications بدل Android channels) |
+| Downloads, debug logs / crash reader | done | done |
+| ميزات موج (all 147 switches) | 58 switches | partial |
+
+## Look touches
+
+moonRatings, horizonLine, finishedStamp, mawjWorlds, worldVideo, themeByTime, mawjPlayerLook,
+mawjAnimatedIcons — done. moonLoader, islandsChart, ticketCards, filmGrain, journalLog, sceneArt,
+swashTitles, posterRotate, animatedCatalog, heroTilt, timeTint, ambient sea / UI sounds — missing.
+
+## n/a on iOS
+
+- TV-only switches (tvLite, tvRemote, tvPlayerKeys, tvPrefetch, tvStagedDetails, tvFastStart, tvSea, googleTvRow): this app is not the TV app.
+- safeHwdec: a Qualcomm Android fence leak; iOS decodes through VideoToolbox.
+- youtubeAdFreeApp: depends on an Android package.

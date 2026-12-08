@@ -12,6 +12,7 @@ struct HomeView: View {
     @State private var hero: [MetaPreview] = []
     @State private var heroIndex = 0
     @State private var animeOnly = false
+    @State private var pool: [String: [MetaPreview]] = [:]
 
     private var shownRows: [CatalogDef] {
         guard type == "series" else { return rows }
@@ -43,6 +44,10 @@ struct HomeView: View {
                 if type == nil && store.feature(.continueWatching) && !store.progress.isEmpty {
                     ContinueRow()
                 }
+                if type == nil && stage && !pool.isEmpty {
+                    // «بوصلة المزاج», as on the tablet, under «متابعة المشاهدة».
+                    MawjMoodCompass(pool: shownRows.flatMap { pool[$0.key] ?? [] })
+                }
                 if type == nil && !stage && store.feature(.topTen), let top = rows.first(where: { $0.type == "movie" }) ?? rows.first {
                     TopTenRow(def: top)
                 }
@@ -54,7 +59,7 @@ struct HomeView: View {
                                detail: "تُضاف الإضافات من الإعدادات ← الإضافات، أو بتسجيل الدخول بحساب نوفيو.")
                 }
                 ForEach(Array(shownRows.enumerated()), id: \.element.key) { i, def in
-                    CatalogRow(def: def, isFirst: i == 0) { items in
+                    CatalogRow(def: def, isFirst: i == 0, onLoaded: { pool[def.key] = $0 }) { items in
                         if hero.isEmpty { hero = Array(items.filter { $0.background != nil }.prefix(6)) }
                     }
                 }
@@ -166,6 +171,7 @@ struct HeroCarousel: View {
 struct CatalogRow: View {
     let def: CatalogDef
     var isFirst: Bool = false
+    var onLoaded: ([MetaPreview]) -> Void = { _ in }
     var onFirst: ([MetaPreview]) -> Void = { _ in }
     @Environment(AppModel.self) private var model
     @Environment(Store.self) private var store
@@ -204,6 +210,7 @@ struct CatalogRow: View {
             let list = await Addons.catalog(def)
             items = list
             state = list.isEmpty ? 2 : 1
+            onLoaded(list)
             if isFirst { onFirst(list) }
         }
     }
