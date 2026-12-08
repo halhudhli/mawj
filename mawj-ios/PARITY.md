@@ -39,7 +39,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | لأنه تمت مشاهدة… | BecauseRow (hidden under the new look, as on the tablet) | done | |
 | Top 10 numerals (hidden under the new look) | TopTenRow | done | |
 | Discovery queue (swipe cards) | DiscoveryQueueView | done (batch 5) | |
-| Screensaver | — | missing | iOS: idle timer overlay inside the app |
+| Screensaver | MawjScreensaver after 3 idle minutes (batch 10) | done | iOS: inside the app only |
 
 ## Title page
 
@@ -60,7 +60,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Parents guide | CompanionCard (Gemini) | done (batch 3) | |
 | رفيق موج: free question, trivia, character guide, parents guide, soundtrack, filming locations, book vs screen, ending explained | CompanionCard | done (batch 3) | Gemini key now passed to the iOS build from LUXO_GEMINI_KEY (length only in logs); links to maps/music apps not yet tappable |
 | Franchises (collections of parts) | FranchiseRow «السلاسل» | done (batch 4) | films via TMDB collections; anime/series franchises missing |
-| Quotes saved from the player | — | missing | |
+| Quotes saved from the player | «حفظ العبارة» tile, «العبارات المحفوظة» on the title page with share cards (batch 10) | done | |
 
 ## Person and company pages
 
@@ -96,8 +96,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Audio FX, colors, A-B, screenshot, bookmarks, sleep, stall guard, skip intro | done | done | |
 | Picture pack (MEMC / Anime4K / deband), sound pack | — | missing | mpv filters on iOS where Metal allows |
 | Film reel while scrubbing | — | missing | |
-| GIF clip, scene wallpaper, share scene | — | missing | iOS: Photos / share sheet (no system wallpaper API — scene saved to Photos instead) |
-| Ambient glow | — | missing | |
+| GIF clip, scene wallpaper, share scene | player tiles (batch 10) | done | GIF and the still go to Photos (iOS has no wallpaper API) |
+| Ambient glow | edge glow from the scene's average colour every 4 s (batch 10) | done | |
 | Filler guide / skip | «حشو / مختلط» badges, next episode passes filler (batch 7) | done | animefillerlist.com, kept a week |
 | Previously on | «سابقًا في…» card before the episode after a week away (batch 7) | done | |
 | External player | — | n/a | iOS: «فتح في» share sheet instead |
@@ -141,7 +141,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 moonRatings, horizonLine, finishedStamp, mawjWorlds, worldVideo, themeByTime, mawjPlayerLook,
 mawjAnimatedIcons — done. moonLoader, filmGrain, sceneArt, swashTitles, journalLog, ticketCards (the «التالي» strip) — done (batch 4).
 heroTilt (CoreMotion), timeTint — done (batch 5).
-islandsChart — done (batch 6). posterRotate, animatedCatalog, ambient sea / UI sounds — missing.
+islandsChart — done (batch 6). posterRotate, animatedCatalog (glint over company chips), ambient sea and UI sounds (the tablet's CC0 recordings as m4a) — done (batch 10).
 
 ## n/a on iOS
 

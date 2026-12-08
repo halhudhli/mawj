@@ -10,6 +10,9 @@ struct RootView: View {
 
     /// «شاشة الافتتاحية» at launch (its switch and length are in the settings).
     @State private var splashing = AppSettings.shared.splash
+    /// «شاشة التوقف»: shown after three idle minutes (not while something plays).
+    @State private var saver = false
+    @State private var lastTouch = Date()
 
     static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
@@ -65,6 +68,11 @@ struct RootView: View {
                     .frame(maxWidth: Self.isPhone ? .infinity : Self.phoneWidth)
                     .frame(maxWidth: .infinity)
             }
+            if saver {
+                MawjScreensaver(items: (store.library + store.progress.map(\.meta)).filter { $0.background != nil }) { saver = false; lastTouch = Date() }
+                    .transition(.opacity)
+                    .zIndex(9)
+            }
             if splashing {
                 MawjSplash(seconds: AppSettings.shared.splashSeconds) { withAnimation(.easeOut(duration: 0.5)) { splashing = false } }
                     .transition(.opacity)
@@ -80,6 +88,14 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.toast)
+        .animation(.easeInOut(duration: 0.8), value: saver)
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in lastTouch = Date() })
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(20))
+                if store.feature(.screensaver), model.playing == nil, !saver, Date().timeIntervalSince(lastTouch) > 180 { saver = true }
+            }
+        }
         .environment(\.mawj, palette)
         .environment(\.horizontalSizeClass, padLayout ? .regular : .compact)
         .tint(palette.accent)
@@ -124,8 +140,22 @@ struct RootView: View {
             guard store.navHideOnScroll else { return }
             if v.translation.height < -28 { model.navHidden = true } else if v.translation.height > 28 { model.navHidden = false }
         })
-        .onChange(of: model.tab) { model.navHidden = false }
+        .onChange(of: model.tab) { model.navHidden = false; updateSea() }
+        .onChange(of: model.playing == nil) { updateSea() }
+        .onChange(of: model.paths.values.map(\.count).reduce(0, +)) { old, new in if new < old { MawjSounds.play(.back) } }
+        .onChange(of: store.feature(.uiSounds)) { MawjSounds.uiOn = store.feature(.uiSounds) }
+        .onChange(of: store.feature(.ambientSea)) { MawjSounds.seaOn = store.feature(.ambientSea); updateSea() }
+        .onAppear {
+            MawjSounds.uiOn = store.feature(.uiSounds)
+            MawjSounds.seaOn = store.feature(.ambientSea)
+            updateSea()
+        }
         .onChange(of: store.navHideOnScroll) { model.navHidden = false }
+    }
+
+    /// The faint sea plays on the home page only, and never while something plays.
+    private func updateSea() {
+        MawjSounds.ambient(model.tab == .home && model.playing == nil && (model.paths[.home] ?? []).isEmpty)
     }
 
     @ViewBuilder private func page(_ tab: Tab) -> some View {

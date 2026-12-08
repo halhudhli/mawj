@@ -111,6 +111,7 @@ struct CompanyChips: View {
                             .padding(.horizontal, 14).frame(minHeight: 44)
                             .mawjGlassCapsule()
                         }
+                        .overlay { if store.feature(.animatedCatalog) { GlintSweep().clipShape(Capsule()).allowsHitTesting(false) } }
                         .buttonStyle(PressStyle())
                         .accessibilityHint("يفتح صفحة الأعمال")
                     }
@@ -657,5 +658,23 @@ struct RemoteView: View {
     private func clock(_ ms: Int64) -> String {
         let t = Int(ms / 1000)
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
+    }
+}
+
+
+/// «الكتالوج المتحرك»: a light that crosses the card every few seconds.
+struct GlintSweep: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        TimelineView(.animation(paused: reduce)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4
+            GeometryReader { g in
+                LinearGradient(colors: [.clear, .white.opacity(0.28), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: g.size.width * 0.4)
+                    .offset(x: CGFloat(t * 2.2 - 0.6) * g.size.width)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

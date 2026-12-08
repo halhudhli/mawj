@@ -207,6 +207,7 @@ final class AppModel {
     }
 
     func push(_ route: Route) {
+        MawjSounds.play(.open)
         paths[tab, default: []].append(route)
     }
 

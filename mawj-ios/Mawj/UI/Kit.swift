@@ -102,6 +102,8 @@ struct PosterCard: View {
     var width: CGFloat = 116
     @Environment(\.mawj) private var p
     @Environment(Store.self) private var store: Store?
+    @State private var alternates: [String] = []
+    @State private var shown = 0
 
     var body: some View {
         // The tablet's poster: 0.675 wide for 1 tall, 16 pt corners.
@@ -110,7 +112,9 @@ struct PosterCard: View {
         let radius: CGFloat = look.posterRadius == "rounded" ? (stage ? 16 : 14) : look.posterCorner
         let width = self.width * look.posterScale
         VStack(alignment: .leading, spacing: 6) {
-            RemoteImage(url: meta.poster)
+            RemoteImage(url: alternates.isEmpty ? meta.poster : alternates[shown % alternates.count])
+                .id(shown)
+                .transition(.opacity)
                 .frame(width: width, height: stage ? width / 0.675 : width * 1.5)
                 .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(p.line, lineWidth: 0.6))
@@ -127,6 +131,19 @@ struct PosterCard: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .task(id: meta.id) {
+            // «تبديل البوسترات»: while the card is on screen its posters take turns slowly, Arabic first.
+            guard store?.feature(.posterRotate) == true, meta.id.hasPrefix("tt") else { return }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            let list = await Tmdb.posters(imdb: String(meta.id.split(separator: ":")[0]))
+            guard list.count > 1 else { return }
+            alternates = list
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(7))
+                withAnimation(.easeInOut(duration: 0.8)) { shown += 1 }
+            }
+        }
     }
 }
 

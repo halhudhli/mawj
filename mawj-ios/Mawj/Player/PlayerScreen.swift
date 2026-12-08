@@ -508,6 +508,8 @@ struct PlayerScreen: View {
     @State private var companion: CompanionAnswer?
     @State private var myRating = 0
     @State private var recap: String?
+    @State private var recordingGif = false
+    @State private var glow: Color?
     @State private var recapShown = false
     @Environment(AppModel.self) private var app
 
@@ -538,6 +540,11 @@ struct PlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             MPVView(vc: model.vc).ignoresSafeArea()
+            if let glow, store.feature(.ambientGlow) {
+                // «إضاءة حول الفيديو»: a soft light of the scene's colour on the screen's edges.
+                RoundedRectangle(cornerRadius: 0).stroke(glow.opacity(0.55), lineWidth: 60).blur(radius: 40)
+                    .ignoresSafeArea().allowsHitTesting(false).animation(.easeInOut(duration: 1.5), value: glow)
+            }
             gestures
             if model.loading && model.error.isEmpty {
                 ProgressView().controlSize(.large).tint(p.accent)
@@ -591,6 +598,12 @@ struct PlayerScreen: View {
             model.start(store: store, account: account)
             scheduleHide()
             startRecapIfNeeded()
+        }
+        .task {
+            while !Task.isCancelled && store.feature(.ambientGlow) {
+                try? await Task.sleep(for: .seconds(4))
+                if model.playing, let img = await model.screenshot() { glow = SceneTools.averageColor(img) }
+            }
         }
         .onDisappear {
             model.stop()
@@ -1174,6 +1187,47 @@ struct PlayerScreen: View {
             moment.append(ToolTileItem(name: "لقطة شاشة", symbol: "camera") {
                 panel = nil
                 Task { if let img = await model.screenshot() { shot = SharedImage(image: img) } else { app.show("تعذّر التقاط الصورة.") } }
+            })
+        }
+        if store.feature(.shareScene) {
+            moment.append(ToolTileItem(name: "شارك المشهد", symbol: "square.and.arrow.up.on.square") {
+                panel = nil
+                let line = SceneTools.subtitleLine(model)
+                let title = model.request.episode.map { "\(model.request.meta.name) · \($0.code)" } ?? model.request.meta.name
+                Task {
+                    guard let img = await model.screenshot(), let card = SceneTools.sceneCard(img, line: line, title: title, palette: p) else { app.show("تعذّر التقاط المشهد."); return }
+                    shot = SharedImage(image: card)
+                }
+            })
+        }
+        if store.feature(.quotes) {
+            moment.append(ToolTileItem(name: "حفظ العبارة", symbol: "quote.bubble") {
+                guard let line = SceneTools.subtitleLine(model) else { app.show("لا توجد ترجمة ظاهرة الآن."); return }
+                SceneTools.addQuote(model.request.meta.id, SavedQuote(videoId: model.request.videoId, ms: model.position, text: line, code: model.request.episode?.code))
+                app.show("حُفظت العبارة في صفحة العمل.")
+            })
+        }
+        if store.feature(.gifClip) {
+            moment.append(ToolTileItem(name: "مقطع متحرك", state: recordingGif ? "يُسجَّل…" : nil, symbol: "film.stack", on: recordingGif) {
+                guard !recordingGif else { return }
+                panel = nil
+                recordingGif = true
+                Task {
+                    let data = await SceneTools.recordGif(model)
+                    recordingGif = false
+                    guard let data else { app.show("تعذّر تسجيل المقطع."); return }
+                    app.show(await SceneTools.saveGif(data) ? "حُفظ المقطع المتحرك في الصور." : "يلزم السماح بالحفظ في الصور.")
+                }
+            })
+        }
+        if store.feature(.sceneWallpaper) {
+            moment.append(ToolTileItem(name: "خلفية من المشهد", symbol: "photo.badge.arrow.down") {
+                panel = nil
+                Task {
+                    guard let img = await model.screenshot() else { app.show("تعذّر التقاط المشهد."); return }
+                    // iOS has no wallpaper API for apps: the still goes to Photos, where it is set as wallpaper.
+                    app.show(await SceneTools.saveImage(img) ? "حُفظت اللقطة في الصور؛ تُعيَّن خلفيةً من تطبيق الصور." : "يلزم السماح بالحفظ في الصور.")
+                }
             })
         }
         if store.feature(.whoInScene) && Gemini.available {

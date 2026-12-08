@@ -28,6 +28,8 @@ enum Feature: String, CaseIterable, Identifiable {
     case compactStreamInfo, fastDownload, mediaServers
     // Tablet parity, batch 9
     case actorCompare, actorSixDegrees, actorStillQuiz, actorWorldMap, actorFacts, actorBirthday, tasteBento, animeSeason, watchTogether
+    // Tablet parity, batch 10
+    case shareScene, quotes, gifClip, sceneWallpaper, uiSounds, ambientSea, posterRotate, animatedCatalog, screensaver, ambientGlow
 
     var id: String { rawValue }
 
@@ -142,6 +144,16 @@ enum Feature: String, CaseIterable, Identifiable {
         case .tasteBento: "لوحة الذوق (Bento)"
         case .animeSeason: "تقويم الأنمي الموسمي"
         case .watchTogether: "ماذا نشاهد معاً؟"
+        case .shareScene: "شارك المشهد مع الترجمة"
+        case .quotes: "العبارات المحفوظة"
+        case .gifClip: "مقطع متحرك"
+        case .sceneWallpaper: "خلفية من المشهد"
+        case .uiSounds: "أصوات التنقل"
+        case .ambientSea: "بحر هادئ في الخلفية"
+        case .posterRotate: "تبديل البوسترات"
+        case .animatedCatalog: "الكتالوج المتحرك"
+        case .screensaver: "شاشة التوقف"
+        case .ambientGlow: "إضاءة حول الفيديو"
         }
     }
 
@@ -256,12 +268,23 @@ enum Feature: String, CaseIterable, Identifiable {
         case .tasteBento: "في «حسابي»: اللقب، وساعة المشاهدة، والأنواع، ومزاج كل شهر، والممثلون الأكثر حضوراً، مع المشاركة."
         case .animeSeason: "أنميات الموسم الحالي مرتبة بأيام العرض وأوقاتها بتوقيت الجهاز (من AniList)."
         case .watchTogether: "تُختار الملفات الحاضرة فتظهر الأعمال المشتركة في قوائمهم ولم يشاهدها أحد."
+        case .shareScene: "بطاقة فيها لقطة المشهد وسطر الترجمة واسم العمل، جاهزة للمشاركة."
+        case .quotes: "من أدوات المشغّل تُحفظ عبارة الترجمة الظاهرة، وتُجمع في صفحة العمل وتُشارك كبطاقة."
+        case .gifClip: "من أدوات المشغّل يُسجَّل مقطع متحرك (GIF) مدته أربع ثوانٍ ويُحفظ في الصور."
+        case .sceneWallpaper: "من أدوات المشغّل تُحفظ اللقطة في الصور لتُعيَّن خلفيةً للجهاز (لا يسمح iOS للتطبيقات بتعيين الخلفية مباشرة)."
+        case .uiSounds: "موجة قصيرة عند فتح الصفحات، وانسحاب الماء عند الرجوع، ولمعة عند الإضافة."
+        case .ambientSea: "صوت بحر خافت في الصفحة الرئيسية، يتوقف عند التشغيل."
+        case .posterRotate: "إذا كان للعمل أكثر من بوستر تتناوب بهدوء، العربية أولاً ثم غيرها."
+        case .animatedCatalog: "بطاقات المنصات والشبكات تعبرها لمعة خفيفة."
+        case .screensaver: "بعد ثلاث دقائق دون استخدام: خلفيات الأعمال تتحرك ببطء مع الساعة، وأي لمسة تُعيد التطبيق."
+        case .ambientGlow: "وهج خفيف على أطراف الشاشة بألوان المشهد."
         }
     }
 
     var defaultOn: Bool {
         switch self {
         case .worldStill, .themeByTime, .newEpisodeAlerts, .eveningPick, .memories, .heroTrailer: false
+        case .uiSounds, .ambientSea, .posterRotate, .screensaver, .ambientGlow: false
         default: true
         }
     }
@@ -301,6 +324,8 @@ enum Feature: String, CaseIterable, Identifiable {
         case .subtitleTranslate, .fillerGuide, .fillerSkip: .playback
         case .compactStreamInfo, .fastDownload, .mediaServers: .playback
         case .actorCompare, .actorSixDegrees, .actorStillQuiz, .actorWorldMap, .actorFacts, .actorBirthday, .tasteBento, .animeSeason, .watchTogether: .discover
+        case .shareScene, .quotes, .gifClip, .sceneWallpaper, .ambientGlow: .playback
+        case .uiSounds, .ambientSea, .posterRotate, .animatedCatalog, .screensaver: .look
         }
     }
 }
@@ -509,7 +534,7 @@ final class Store {
 
     func toggleLibrary(_ m: MetaPreview) {
         let adding = !inLibrary(m.id)
-        if adding { library.insert(m, at: 0); lastLocalAdds.insert(m.id) } else { library.removeAll { $0.id == m.id }; lastLocalAdds.remove(m.id) }
+        if adding { library.insert(m, at: 0); lastLocalAdds.insert(m.id); MawjSounds.play(.success) } else { library.removeAll { $0.id == m.id }; lastLocalAdds.remove(m.id) }
         persistLibrary()
         onLibraryChange?(m, adding)
     }

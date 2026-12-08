@@ -439,3 +439,15 @@ extension Tmdb {
         return o.arr("production_countries").compactMap { $0.str("iso_3166_1") }
     }
 }
+
+extension Tmdb {
+    /// «تبديل البوسترات»: a title's posters, Arabic first, then others (up to four).
+    static func posters(imdb: String) async -> [String] {
+        guard let found = await find(imdb: imdb) else { return [] }
+        guard let o = await get("/\(found.1)/\(found.0)/images", "include_image_language=ar,en,null", ttl: 86400) else { return [] }
+        let list = o.arr("posters")
+        let ar = list.filter { $0.str("iso_639_1") == "ar" }
+        let rest = list.filter { $0.str("iso_639_1") != "ar" }
+        return (ar + rest).prefix(4).compactMap { image($0.str("file_path")) }
+    }
+}
