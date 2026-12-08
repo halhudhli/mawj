@@ -287,7 +287,7 @@ final class PlayerModel: PlayerSystemControlHandler {
             vc.addSubtitleUrl(file.path)
             return "أُضيفت الترجمة العربية."
         case .failure(let m):
-            return m
+            return m.message
         }
     }
 

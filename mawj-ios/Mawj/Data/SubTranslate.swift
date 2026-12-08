@@ -4,6 +4,7 @@ import Foundation
 /// «ترجمة الترجمة للعربي»: an English (or other) subtitle translated to Arabic by Gemini with the
 /// same timing, kept on the device for next time. Arabic subtitles are never sent.
 enum SubTranslate {
+    struct Failure: Error { let message: String }
     struct Cue { var start: String; var end: String; var text: String }
 
     static var folder: URL {
@@ -62,13 +63,13 @@ enum SubTranslate {
     }
 
     /// Translates (or returns the kept copy). `progress` goes from 0 to 1.
-    static func translate(_ sub: Subtitle, title: String, progress: @escaping @MainActor (Double) -> Void) async -> Result<URL, String> {
+    static func translate(_ sub: Subtitle, title: String, progress: @escaping @MainActor (Double) -> Void) async -> Result<URL, Failure> {
         let file = cacheFile(sub)
         if FileManager.default.fileExists(atPath: file.path) { return .success(file) }
-        guard !isArabic(sub) else { return .failure("الترجمة عربية أصلاً.") }
-        guard let data = await LiveTv.fetchData(sub.url), let text = decode(data) else { return .failure("تعذّر تنزيل ملف الترجمة.") }
+        guard !isArabic(sub) else { return .failure(Failure(message: "الترجمة عربية أصلاً.")) }
+        guard let data = await LiveTv.fetchData(sub.url), let text = decode(data) else { return .failure(Failure(message: "تعذّر تنزيل ملف الترجمة.")) }
         var cues = parse(text)
-        guard !cues.isEmpty else { return .failure("ملف الترجمة غير مقروء.") }
+        guard !cues.isEmpty else { return .failure(Failure(message: "ملف الترجمة غير مقروء.")) }
         let size = 70
         var done = 0
         for start in stride(from: 0, to: cues.count, by: size) {
@@ -80,7 +81,7 @@ enum SubTranslate {
             واحتفظ بالعلامة « / » حيث وُجدت للفصل بين السطرين.
             \(lines)
             """
-            guard case .success(let answer) = await Gemini.ask(prompt, search: false) else { return .failure("تعذّرت الترجمة الآن، تُعاد المحاولة لاحقاً.") }
+            guard case .success(let answer) = await Gemini.ask(prompt, search: false) else { return .failure(Failure(message: "تعذّرت الترجمة الآن، تُعاد المحاولة لاحقاً.")) }
             for row in answer.split(separator: "\n") {
                 let r = row.trimmingCharacters(in: .whitespaces)
                 guard r.hasPrefix("#"), let colon = r.firstIndex(of: ":"), let n = Int(r[r.index(after: r.startIndex)..<colon].trimmingCharacters(in: .whitespaces)),
@@ -92,7 +93,7 @@ enum SubTranslate {
             let f = Double(done) / Double(cues.count)
             await progress(f)
         }
-        guard (try? srt(cues).write(to: file, atomically: true, encoding: .utf8)) != nil else { return .failure("تعذّر حفظ الترجمة.") }
+        guard (try? srt(cues).write(to: file, atomically: true, encoding: .utf8)) != nil else { return .failure(Failure(message: "تعذّر حفظ الترجمة.")) }
         return .success(file)
     }
 }
