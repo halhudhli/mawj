@@ -37,6 +37,7 @@ struct PersonView: View {
                             if !voice.isEmpty { row("الأدوار الصوتية", voice) }
                         }
                         if store.feature(.actorPhotosYears) && d.photos.count > 1 { photos(d) }
+                        ActorExtras(detail: d)
                         works(d)
                     }
                     .padding(.horizontal, 20)

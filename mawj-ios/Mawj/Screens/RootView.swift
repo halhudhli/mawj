@@ -169,6 +169,9 @@ struct RootView: View {
         case .settingsPage(let key): SettingsPageView(key: key)
         case .mediaServers: MediaServersView()
         case .serverBrowse(let id): ServerBrowseView(serverId: id)
+        case .tasteBento: TasteBentoView()
+        case .animeSeason: AnimeSeasonView()
+        case .watchTogether: WatchTogetherView()
         }
     }
 }

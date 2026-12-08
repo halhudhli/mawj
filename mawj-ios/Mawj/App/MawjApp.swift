@@ -183,6 +183,9 @@ enum Route: Hashable {
     case settingsPage(String)
     case mediaServers
     case serverBrowse(String)
+    case tasteBento
+    case animeSeason
+    case watchTogether
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

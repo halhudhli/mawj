@@ -67,7 +67,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 |---|---|---|
 | Person page (photo, known for, filters, films / series apart) | PersonView | done (batch 2) |
 | Actor extras: progress, start here, marathon, photos, voice roles | PersonView | done (batch 2) — progress matches by title name |
-| Actor extras: best collaborators, compare, six degrees, still quiz, world map, facts (Gemini), birthday | — | missing |
+| Actor extras: best collaborators, compare, six degrees, still quiz, world map, facts (Gemini), birthday | ActorExtras (batch 9) | done — six degrees searches up to two steps; birthday is a yearly local notification |
 | Company page («قاعة العرض» hall) | StudioPage (titles grid) | partial |
 
 ## Streams
@@ -117,11 +117,11 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Library, lists, custom lists | done | done | |
 | Profile hub (Mawj Pass, halls), membership card, profile cover | ProfileView | partial | |
 | ذوقي: heatmap, diary as journal log, achievements, challenge, wrapped, tier list, unfinished, time budget | ProfileView | done (heatmap, diary: batch 4) | |
-| Taste bento | — | missing | |
+| Taste bento | TasteBentoView (batch 9) | partial | title, hours, kinds, monthly mood, longest series, actors, share; «توأم الذوق» and the world map of the taste need other profiles' logs / countries per title — not built |
 | Kids profile + daily limit, private mode | done | done | |
-| Watch together | — | missing | |
+| Watch together | WatchTogetherView (batch 9) | done | profiles' lists read from the account |
 | Guess game, choice wheel | GuessGameView, PickWheelView | done (batch 5) | |
-| Anime season calendar (AniList) | — | missing | |
+| Anime season calendar (AniList) | AnimeSeasonView (batch 9) | done | |
 | YouTube hall (with ad block) | — | missing | iOS: WKWebView with content rules |
 
 ## Settings

@@ -26,6 +26,8 @@ enum Feature: String, CaseIterable, Identifiable {
     case companionVoice, imageSearch, quoteFinder, subtitleTranslate, previouslyOn, fillerGuide, fillerSkip
     // Tablet parity, batch 8
     case compactStreamInfo, fastDownload, mediaServers
+    // Tablet parity, batch 9
+    case actorCompare, actorSixDegrees, actorStillQuiz, actorWorldMap, actorFacts, actorBirthday, tasteBento, animeSeason, watchTogether
 
     var id: String { rawValue }
 
@@ -131,6 +133,15 @@ enum Feature: String, CaseIterable, Identifiable {
         case .compactStreamInfo: "عرض مختصر لبيانات المصدر"
         case .fastDownload: "تحميل متعدد الاتصالات"
         case .mediaServers: "خوادم الوسائط"
+        case .actorCompare: "قارن ممثلين"
+        case .actorSixDegrees: "لعبة الدرجات الست"
+        case .actorStillQuiz: "من أي عمل هذه اللقطة؟"
+        case .actorWorldMap: "مسيرته حول العالم"
+        case .actorFacts: "حقائق سريعة عن الممثل"
+        case .actorBirthday: "تذكير بعيد ميلاد الممثل"
+        case .tasteBento: "لوحة الذوق (Bento)"
+        case .animeSeason: "تقويم الأنمي الموسمي"
+        case .watchTogether: "ماذا نشاهد معاً؟"
         }
     }
 
@@ -236,6 +247,15 @@ enum Feature: String, CaseIterable, Identifiable {
         case .compactStreamInfo: "تختصر بطاقة المصدر في أربعة أسطر: الدقة، والصورة، والصوت، والحجم. عند الإيقاف يظهر نص الإضافة كاملاً."
         case .fastDownload: "يُقسَّم الملف الكبير إلى ثمانية أجزاء تُحمَّل معاً ثم تُجمع، فيتضاعف التحميل من الخدمات التي تسمح بذلك."
         case .mediaServers: "مصادر من خوادم Jellyfin وEmby في قائمة المصادر، وتصفّح مكتباتها."
+        case .actorCompare: "مقارنة الممثل بآخر: عدد الأعمال والتقييم وسنوات المسيرة والأعمال التي جمعتهما."
+        case .actorSixDegrees: "أقصر طريق بين ممثلَين عبر الأعمال المشتركة."
+        case .actorStillQuiz: "لعبة: تظهر لقطة من أعمال الممثل ويُخمَّن العمل من ثلاثة خيارات."
+        case .actorWorldMap: "الدول التي صُنعت فيها أشهر أعمال الممثل."
+        case .actorFacts: "معلومات موثوقة عن مسيرته (عبر Gemini)."
+        case .actorBirthday: "تنبيه في يوم ميلاده مع اقتراح عمل من أعماله."
+        case .tasteBento: "في «حسابي»: اللقب، وساعة المشاهدة، والأنواع، ومزاج كل شهر، والممثلون الأكثر حضوراً، مع المشاركة."
+        case .animeSeason: "أنميات الموسم الحالي مرتبة بأيام العرض وأوقاتها بتوقيت الجهاز (من AniList)."
+        case .watchTogether: "تُختار الملفات الحاضرة فتظهر الأعمال المشتركة في قوائمهم ولم يشاهدها أحد."
         }
     }
 
@@ -280,6 +300,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .imageSearch, .quoteFinder: .discover
         case .subtitleTranslate, .fillerGuide, .fillerSkip: .playback
         case .compactStreamInfo, .fastDownload, .mediaServers: .playback
+        case .actorCompare, .actorSixDegrees, .actorStillQuiz, .actorWorldMap, .actorFacts, .actorBirthday, .tasteBento, .animeSeason, .watchTogether: .discover
         }
     }
 }

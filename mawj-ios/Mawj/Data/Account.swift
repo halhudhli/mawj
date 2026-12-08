@@ -210,6 +210,19 @@ final class Account {
         return nil
     }
 
+    /// «ماذا نشاهد معاً؟»: the library («قائمتي») of any profile of the account.
+    func library(profile: Int) async -> [MetaPreview] {
+        guard let token = await token() else { return [] }
+        let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_pull_library", headers: auth(token),
+                                           body: ["p_profile_id": profile, "p_limit": 500, "p_offset": 0])
+        guard (200..<300).contains(code), let rows = body as? [JSON] else { return [] }
+        return rows.compactMap { r in
+            guard let id = r.str("content_id"), let type = r.str("content_type") else { return nil }
+            return MetaPreview(id: id, type: type, name: r.str("name") ?? "", poster: r.str("poster"), background: r.str("background"),
+                               year: r.str("release_info"), genres: r.strList("genres") ?? [])
+        }
+    }
+
     // MARK: QR sign-in (approved from another device)
 
     struct QrLogin: Equatable { let code: String; let url: String; let nonce: String; let interval: Int }

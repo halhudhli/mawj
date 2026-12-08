@@ -381,6 +381,11 @@ struct ProfileIdeas: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            VStack(spacing: 10) {
+                if store.feature(.tasteBento) { HallRow(title: "لوحة الذوق", motion: "podium-rise", detail: "اللقب والساعة والأنواع ومزاج كل شهر") { model.push(.tasteBento) } }
+                if store.feature(.animeSeason) { HallRow(title: "تقويم الأنمي الموسمي", motion: "sparkles-spark", detail: "أنميات الموسم بأيام العرض وأوقاتها") { model.push(.animeSeason) } }
+                if store.feature(.watchTogether) { HallRow(title: "ماذا نشاهد معاً؟", motion: "user-switch-swap", detail: "الأعمال المشتركة بين الملفات الحاضرة") { model.push(.watchTogether) } }
+            }
             if store.feature(.monthChallenge) { monthChallenge }
             if store.feature(.yearInMawj) { yearCard }
             if store.feature(.unfinished) { unfinished }

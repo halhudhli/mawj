@@ -415,3 +415,27 @@ extension Tmdb {
         return en?.str("name") ?? en?.str("title")
     }
 }
+
+// MARK: - Actor extras
+
+extension Tmdb {
+    /// The cast of a title (top billed first).
+    static func cast(_ t: TmdbTitle, limit: Int = 12) async -> [TmdbPerson] {
+        let kind = t.mediaType == "tv" ? "tv" : "movie"
+        let path = kind == "tv" ? "/tv/\(t.id)/aggregate_credits" : "/movie/\(t.id)/credits"
+        guard available, let o = await get(path, ttl: 86400) else { return [] }
+        return o.arr("cast").prefix(limit).compactMap { c in
+            guard let id = c.int("id"), let name = c.str("name") else { return nil }
+            let role = c.str("character") ?? c.arr("roles").first?.str("character") ?? ""
+            return TmdbPerson(id: id, name: name, role: role, photo: image(c.str("profile_path"), size: "w185"))
+        }
+    }
+
+    /// The countries a title was made in (ISO codes).
+    static func countries(_ t: TmdbTitle) async -> [String] {
+        let kind = t.mediaType == "tv" ? "tv" : "movie"
+        guard available, let o = await get("/\(kind)/\(t.id)", ttl: 86400) else { return [] }
+        if kind == "tv" { return o.strList("origin_country") ?? [] }
+        return o.arr("production_countries").compactMap { $0.str("iso_3166_1") }
+    }
+}
