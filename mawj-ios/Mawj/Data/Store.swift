@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Every Mawj addition can be switched off (Settings → ميزات موج).
 enum Feature: String, CaseIterable, Identifiable {
-    case mawjWorlds, worldVideo, worldStill, themeByTime, animatedIcons, glass
+    case mawjStage, mawjWorlds, worldVideo, worldStill, themeByTime, animatedIcons, glass
     case haptics, rememberSource, bestSource, autoNext, resumePrompt, hardwareDecode
     case arabicSubtitlesFirst, crashReader, continueWatching, syncAccount
     case skipIntro, stallGuard, topTen, becauseWatched, tmdbExtras, trakt
@@ -19,6 +19,7 @@ enum Feature: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .mawjStage: "واجهة موج الجديدة"
         case .mawjWorlds: "عوالم موج"
         case .worldVideo: "خلفية فيديو"
         case .worldStill: "خلفية ثابتة"
@@ -77,6 +78,7 @@ enum Feature: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
+        case .mawjStage: "مسرح الصفحات وخط الأفق والشريط الرفيع وشكل المشغّل، كما في نسخة التابلت."
         case .mawjWorlds: "مشهد العالم المختار مرسوم خلف الصفحات."
         case .worldVideo: "يُعرض فيديو العالم خلف الصفحات حين يتوفر (البحر حالياً)."
         case .worldStill: "يتوقف المشهد المرسوم عن الحركة لتوفير البطارية."
@@ -146,7 +148,7 @@ enum Feature: String, CaseIterable, Identifiable {
 
     var section: Section {
         switch self {
-        case .mawjWorlds, .worldVideo, .worldStill, .themeByTime, .animatedIcons, .glass, .haptics: .look
+        case .mawjStage, .mawjWorlds, .worldVideo, .worldStill, .themeByTime, .animatedIcons, .glass, .haptics: .look
         case .rememberSource, .bestSource, .autoNext, .resumePrompt, .hardwareDecode, .arabicSubtitlesFirst, .skipIntro, .stallGuard: .playback
         case .themeStudio: .look
         case .crashReader, .continueWatching, .syncAccount, .topTen, .becauseWatched, .tmdbExtras, .trakt,

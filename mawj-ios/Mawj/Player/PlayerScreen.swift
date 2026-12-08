@@ -497,7 +497,9 @@ struct PlayerScreen: View {
             }
             if !model.error.isEmpty { errorCard }
             if let flash = seekFlash { seekBubble(flash) }
-            if chrome && !locked { controls.transition(.opacity) }
+            if chrome && !locked {
+                Group { if store.feature(.mawjStage) { stageControls } else { controls } }.transition(.opacity)
+            }
             if chrome && locked { lockedBadge.transition(.opacity) }
             if let s = model.activeSkip, !locked { skipButton(s).transition(.move(edge: .bottom).combined(with: .opacity)) }
             if model.stalled && store.feature(.stallGuard) && model.error.isEmpty { stallCard }
@@ -594,6 +596,11 @@ struct PlayerScreen: View {
     }
 
     private func skipButton(_ s: SkipSegment) -> some View {
+        if store.feature(.mawjStage) { return AnyView(stageSkipButton(s)) }
+        return AnyView(classicSkipButton(s))
+    }
+
+    private func classicSkipButton(_ s: SkipSegment) -> some View {
         VStack {
             Spacer()
             HStack {
@@ -613,6 +620,207 @@ struct PlayerScreen: View {
         }
         .padding(.horizontal, 28)
         .padding(.bottom, chrome ? 150 : 40)
+    }
+
+    // MARK: «تصميم مشغّل موج» (the tablet player's look; every button does what it did)
+
+    private static let dockInk = Color(hex: 0xF4F1EA)
+    private static let dockMuted = Color(hex: 0xA9B6C4)
+    private static let dockGlass = Color(hex: 0x0B1520)
+
+    /// A glass pill that fills with gold while the part runs out.
+    private func stageSkipButton(_ s: SkipSegment) -> some View {
+        let length = max(1, s.end - s.start)
+        let done = min(1, max(0, (Double(model.position) / 1000 - s.start) / length))
+        let gold = p.accent
+        return VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                Button { model.skip(); bump() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "forward.end.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(gold)
+                        Text(s.kind == "outro" && model.request.next != nil ? "الحلقة التالية" : s.title)
+                            .font(MawjFont.body(14).weight(.semibold)).foregroundStyle(Self.dockInk)
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .background {
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Self.dockGlass.opacity(0.74)
+                                if !chrome { gold.opacity(0.3).frame(width: g.size.width * done) }
+                            }
+                        }
+                        // The fill grows from the reading side.
+                        .environment(\.layoutDirection, .rightToLeft)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(gold.opacity(0.55), lineWidth: 1))
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, chrome ? 150 : 40)
+    }
+
+    private var stageControls: some View {
+        ZStack {
+            // The veil: soft at the top for the name, deeper at the bottom for the dock.
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.black.opacity(0.62), .clear], startPoint: .top, endPoint: .bottom).frame(height: 190)
+                Spacer()
+                LinearGradient(colors: [.clear, .black.opacity(0.74)], startPoint: .top, endPoint: .bottom).frame(height: 300)
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            VStack(spacing: 0) {
+                stageTop
+                Spacer()
+                stageCenter.padding(.bottom, 36)
+                Spacer()
+                stageDock
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
+    }
+
+    private func glassCircle(_ symbol: String, _ label: String, gold: Bool = false, action: @escaping () -> Void) -> some View {
+        Button { action(); bump() } label: {
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+                .foregroundStyle(gold ? p.accent : Self.dockInk)
+                .frame(width: 46, height: 46)
+                .background(Self.dockGlass.opacity(0.55), in: Circle())
+                .overlay(Circle().strokeBorder(gold ? p.accent.opacity(0.7) : .white.opacity(0.12), lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
+    }
+
+    /// The back button and the name on the reading side; the touch buttons on the other.
+    private var stageTop: some View {
+        HStack(alignment: .top, spacing: 14) {
+            glassCircle("chevron.right", "إغلاق") { close() }
+            VStack(alignment: .leading, spacing: 2) {
+                if let ep = model.request.episode {
+                    Text("الموسم \(ep.season) · الحلقة \(ep.number)").font(MawjFont.body(13)).foregroundStyle(Self.dockMuted).lineLimit(1)
+                }
+                let name = model.request.meta.name
+                let arabic = name.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+                Text(name).font(arabic ? MawjFont.logo(24) : MawjFont.title(24)).foregroundStyle(Self.dockInk).lineLimit(1)
+                if let t = model.request.episode?.title, !t.isEmpty, t != name {
+                    Text("«\(t)»").font(MawjFont.body(15).italic()).foregroundStyle(p.accent).lineLimit(1)
+                }
+            }
+            .padding(.top, 2)
+            Spacer(minLength: 0)
+            HStack(spacing: 10) {
+                glassCircle("lock", "قفل الشاشة") { locked = true; panel = nil }
+                glassCircle("pip.enter", "صورة داخل صورة") { model.vc.startPictureInPicture() }
+            }
+        }
+    }
+
+    /// Play inside a thin gold ring of how much has been watched.
+    private var stageCenter: some View {
+        let watched = model.duration > 0 ? min(1, max(0, Double(model.position) / Double(model.duration))) : 0
+        return HStack(spacing: 46) {
+            roundButton("gobackward.10", "رجوع ١٠ ثوانٍ", size: 26) { jump(-10) }
+            ZStack {
+                Circle().stroke(.white.opacity(0.16), lineWidth: 2)
+                Circle().trim(from: 0, to: watched)
+                    .stroke(p.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Button { model.togglePlay(); bump() } label: {
+                    Image(systemName: model.playing ? "pause.fill" : "play.fill")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(Self.dockInk)
+                        .frame(width: 84, height: 84)
+                        .background(Self.dockGlass.opacity(0.55), in: Circle())
+                        .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 1))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(model.playing ? "إيقاف مؤقت" : "تشغيل")
+            }
+            .frame(width: 98, height: 98)
+            roundButton("goforward.10", "تقديم ١٠ ثوانٍ", size: 26) { jump(10) }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func toolChip(_ label: String, _ symbol: String, value: String? = nil, gold: Bool = false, on: Bool = false, action: @escaping () -> Void) -> some View {
+        let tint = gold || on ? p.accent : Self.dockInk
+        return Button { action(); bump() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(tint).frame(width: 20, height: 20)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(label).font(MawjFont.body(13).weight(.semibold)).foregroundStyle(tint).lineLimit(1)
+                    if let value { Text(value).font(MawjFont.body(11)).foregroundStyle(Self.dockMuted).lineLimit(1) }
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .frame(minHeight: 44)
+            .background(gold || on ? p.accent.opacity(0.12) : .white.opacity(0.06), in: Capsule())
+            .overlay(Capsule().strokeBorder(gold || on ? p.accent.opacity(0.45) : .white.opacity(0.08), lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private func panelChip(_ label: String, _ symbol: String, _ which: Panel, value: String? = nil, gold: Bool = false) -> some View {
+        toolChip(label, symbol, value: value, gold: gold, on: panel == which) { panel = panel == which ? nil : which }
+    }
+
+    /// «ينتهي»: the clock time the title ends at, at the current speed.
+    private var endsAt: String? {
+        guard model.duration > 0 else { return nil }
+        let left = Double(model.duration - model.position) / 1000 / Double(max(0.25, model.speed))
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ar")
+        f.dateFormat = "h:mm a"
+        return f.string(from: Date().addingTimeInterval(left))
+    }
+
+    /// One glass «رصيف» at the bottom: the time line, the main tools by name, «ينتهي» and the next episode.
+    private var stageDock: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 12) {
+                Text(timeText(model.position)).monospacedDigit().foregroundStyle(Self.dockInk)
+                ScrubBar(model: model, accent: p.accent, onChange: bump)
+                Text(timeText(model.duration)).monospacedDigit().foregroundStyle(Self.dockMuted)
+            }
+            .font(MawjFont.body(13))
+            .environment(\.layoutDirection, .leftToRight)
+            HStack(spacing: 10) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        panelChip("الترجمة", "captions.bubble", .subtitles)
+                        panelChip("الصوت", "speaker.wave.2", .audio)
+                        panelChip("السرعة", "gauge.with.dots.needle.67percent", .speed,
+                                  value: model.speed == 1 ? "عادية" : String(format: "%.2g×", model.speed))
+                        toolChip("الأبعاد", model.zoomFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                                 value: model.zoomFill ? "ملء الشاشة" : "ملاءمة", on: model.zoomFill) { model.toggleZoom() }
+                        panelChip("المزيد", "sparkles", .more, gold: true)
+                    }
+                }
+                .scrollIndicators(.hidden)
+                if let endsAt {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text("ينتهي").font(MawjFont.body(11)).foregroundStyle(Self.dockMuted)
+                        Text(endsAt).font(MawjFont.body(13).weight(.semibold)).foregroundStyle(Self.dockInk)
+                    }
+                    .fixedSize()
+                }
+                if model.request.next != nil {
+                    toolChip("الحلقة التالية", "forward.end.fill") { Task { await model.playNext() } }
+                        .fixedSize()
+                }
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .background(Self.dockGlass.opacity(0.66), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 1))
     }
 
     private var stallCard: some View {

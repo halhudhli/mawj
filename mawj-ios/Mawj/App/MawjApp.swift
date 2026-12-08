@@ -151,21 +151,23 @@ enum Route: Hashable {
 @Observable
 final class AppModel {
     var tab: Tab = .home
-    var paths: [Tab: NavigationPath] = [:]
+    /// Each tab's pages as routes (not an opaque path), so the shell knows which page is on top.
+    var paths: [Tab: [Route]] = [:]
     var playing: PlayRequest?
     /// Streams sheet for a title/episode.
     var picking: StreamPick?
     var toast: String?
 
-    func path(_ tab: Tab) -> Binding<NavigationPath> {
-        Binding(get: { self.paths[tab] ?? NavigationPath() }, set: { self.paths[tab] = $0 })
+    func path(_ tab: Tab) -> Binding<[Route]> {
+        Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
     }
 
     func push(_ route: Route) {
-        var p = paths[tab] ?? NavigationPath()
-        p.append(route)
-        paths[tab] = p
+        paths[tab, default: []].append(route)
     }
+
+    /// The page on top of the open tab, if any.
+    var topRoute: Route? { paths[tab]?.last }
 
     func show(_ message: String) {
         toast = message

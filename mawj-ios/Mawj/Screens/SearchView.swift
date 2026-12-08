@@ -14,7 +14,7 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("البحث").font(MawjFont.title(32)).foregroundStyle(p.ink).padding(.horizontal, 20)
+                PageTitle(text: "البحث").padding(.horizontal, 20)
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(p.accent)
                     TextField("اسم فيلم أو مسلسل", text: $query)
@@ -149,7 +149,7 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text("المكتبة").font(MawjFont.title(32)).foregroundStyle(p.ink).padding(.horizontal, 20)
+                PageTitle(text: "المكتبة").padding(.horizontal, 20)
                 IdeasShortcuts()
                 if !store.progress.isEmpty { ContinueRow() }
                 if store.feature(.userLists) { UserListsSection() }

@@ -28,24 +28,27 @@ struct RootView: View {
         ZStack {
             MawjBackground()
             if padLayout {
+                // «واجهة موج الجديدة» (as on the tablet): the slim see-through rail on the start
+                // side; the old glass rail otherwise.
                 HStack(spacing: 0) {
-                    TabRail()
+                    if store.feature(.mawjStage) { MawjSlimRail() } else { TabRail() }
                     tabs
                 }
             } else {
                 // The iPhone shape: every page keeps iPhone measures, even on a wide screen (an iPad
-                // set to «آيفون»), in a phone-wide column at the centre.
+                // set to «آيفون»), in a phone-wide column at the centre. The new look floats the
+                // tablet app's phone bar (the dock) over the pages.
                 tabs
-                    .safeAreaInset(edge: .bottom) { TabBar().padding(.bottom, 2) }
+                    .safeAreaInset(edge: .bottom) {
+                        if store.feature(.mawjStage) { MawjDock().padding(.bottom, 2) } else { TabBar().padding(.bottom, 2) }
+                    }
                     .frame(maxWidth: Self.phoneWidth)
                     .frame(maxWidth: .infinity)
             }
             if let toast = model.toast {
                 VStack {
                     Spacer()
-                    Text(toast).font(MawjFont.body(14)).foregroundStyle(palette.ink)
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .mawjGlassCapsule(interactive: false)
+                    MawjToast(text: toast, stage: store.feature(.mawjStage))
                         .padding(.bottom, padLayout ? 30 : 96)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -141,7 +144,7 @@ struct TabBar: View {
                 let on = model.tab == tab
                 Button {
                     Haptic.tap(store)
-                    if on { model.paths[tab] = NavigationPath() } else { model.tab = tab }
+                    if on { model.paths[tab] = [] } else { model.tab = tab }
                 } label: {
                     VStack(spacing: 3) {
                         icon(tab, on: on, size: 22)
@@ -190,7 +193,7 @@ struct TabRail: View {
                 let on = model.tab == tab
                 Button {
                     Haptic.tap(store)
-                    if on { model.paths[tab] = NavigationPath() } else { model.tab = tab }
+                    if on { model.paths[tab] = [] } else { model.tab = tab }
                 } label: {
                     VStack(spacing: 4) {
                         Group {

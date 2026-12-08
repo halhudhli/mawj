@@ -64,8 +64,23 @@ struct SectionTitle: View {
     let text: String
     var action: (() -> Void)? = nil
     @Environment(\.mawj) private var p
+    @Environment(Store.self) private var store: Store?
 
     var body: some View {
+        if store?.feature(.mawjStage) == true {
+            // The tablet's section title: the serif title standing on «خط الأفق», «عرض الكل» at the end.
+            HStack(spacing: 12) {
+                Text(text).font(MawjFont.title(22)).foregroundStyle(p.ink).lineLimit(1)
+                    .layoutPriority(1)
+                MawjHorizonLine().frame(maxWidth: .infinity)
+                if let action { MawjViewAllPill(action: action) } else { Color.clear.frame(width: 44, height: 44) }
+            }
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         HStack(spacing: 10) {
             Text(text).font(MawjFont.heading(20)).foregroundStyle(p.ink)
             LinearGradient(colors: [p.accent.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
@@ -89,11 +104,14 @@ struct PosterCard: View {
     @Environment(Store.self) private var store: Store?
 
     var body: some View {
+        // The tablet's poster: 0.675 wide for 1 tall, 16 pt corners.
+        let stage = store?.feature(.mawjStage) == true
+        let radius: CGFloat = stage ? 16 : 14
         VStack(alignment: .leading, spacing: 6) {
             RemoteImage(url: meta.poster)
-                .frame(width: width, height: width * 1.5)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: 0.6))
+                .frame(width: width, height: stage ? width / 0.675 : width * 1.5)
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(p.line, lineWidth: 0.6))
                 .shadow(color: .black.opacity(p.light ? 0.12 : 0.45), radius: 10, y: 6)
                 .overlay(alignment: .topTrailing) {
                     if let store, store.feature(.completedStamp), !meta.isSeries, store.isWatched(meta.id) { MawjStamp().padding(6) }
@@ -254,7 +272,22 @@ struct MoonRating: View {
         }
     }
 
+    @Environment(Store.self) private var store: Store?
+
     var body: some View {
+        if store?.feature(.mawjStage) == true {
+            // The tablet's moon: one phase for the whole rating, then the number.
+            HStack(spacing: 6) {
+                StageRating(value: value)
+                if let label { Text(label).font(.system(size: 9, weight: .bold)).foregroundStyle(p.muted) }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         HStack(spacing: 3) {
             ForEach(0..<5, id: \.self) { i in
                 Image(systemName: phase(i)).font(.system(size: 12)).foregroundStyle(p.moon)

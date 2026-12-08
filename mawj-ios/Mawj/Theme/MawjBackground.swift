@@ -13,9 +13,13 @@ struct MawjBackground: View {
 
     /// The player and the picture pages (a title, a catalog) cover the world, so it rests there.
     private var resting: Bool {
-        if model.playing != nil { return true }
-        guard model.tab != .settings, let path = model.paths[model.tab] else { return false }
-        return !path.isEmpty
+        if model.playing != nil || model.picking != nil { return true }
+        // As on the tablet: the sea rests only under pages with their own picture (a title, a
+        // company or network); settings and list pages keep it moving.
+        switch model.topRoute {
+        case .detail?, .studio?: return true
+        default: return false
+        }
     }
 
     var body: some View {

@@ -5,8 +5,23 @@ struct MawjGlass: ViewModifier {
     var radius: CGFloat = 22
     var tint: Color? = nil
     var interactive: Bool = false
+    @Environment(Store.self) private var store: Store?
+    @Environment(\.mawj) private var p
 
     func body(content: Content) -> some View {
+        if store?.feature(.mawjStage) == true {
+            // «واجهة موج الجديدة»: glass rests; cards are the raised sea with a fine gold edge.
+            content.background {
+                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(p.elevated)
+                    .overlay { if let tint { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(tint.opacity(0.12)) } }
+                    .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(p.accent.opacity(0.16), lineWidth: 1) }
+            }
+        } else {
+            glassBody(content)
+        }
+    }
+
+    @ViewBuilder private func glassBody(_ content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             content.glassEffect(glass, in: .rect(cornerRadius: radius))
@@ -51,8 +66,22 @@ struct MawjGlass: ViewModifier {
 struct MawjGlassCapsule: ViewModifier {
     var tint: Color? = nil
     var interactive: Bool = true
+    @Environment(Store.self) private var store: Store?
+    @Environment(\.mawj) private var p
 
     func body(content: Content) -> some View {
+        if store?.feature(.mawjStage) == true {
+            content.background {
+                Capsule().fill(p.elevated.opacity(0.92))
+                    .overlay { if let tint { Capsule().fill(tint.opacity(0.14)) } }
+                    .overlay { Capsule().strokeBorder(p.accent.opacity(0.18), lineWidth: 1) }
+            }
+        } else {
+            glassBody(content)
+        }
+    }
+
+    @ViewBuilder private func glassBody(_ content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             content.glassEffect(tint.map { Glass.regular.tint($0.opacity(0.35)).interactive(interactive) } ?? Glass.regular.interactive(interactive),

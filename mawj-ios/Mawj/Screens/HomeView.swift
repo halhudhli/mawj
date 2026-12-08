@@ -22,11 +22,18 @@ struct HomeView: View {
         d.type == "anime" || "\(d.id) \(d.name) \(d.addonName)".lowercased().contains("anime") || d.addonName.lowercased().contains("kitsu")
     }
 
+    private var stage: Bool { store.feature(.mawjStage) }
+
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
-                header
-                if !hero.isEmpty { HeroCarousel(items: hero, index: $heroIndex).riseIn() }
+            LazyVStack(alignment: .leading, spacing: stage ? 30 : 26) {
+                if stage && !hero.isEmpty {
+                    // «واجهة موج الجديدة»: the stage runs from the top edge, as on the tablet.
+                    StageHero(items: hero, index: $heroIndex)
+                } else {
+                    header
+                    if !hero.isEmpty { HeroCarousel(items: hero, index: $heroIndex).riseIn() }
+                }
                 if type == "series" && rows.contains(where: Self.isAnime) {
                     HStack(spacing: 8) {
                         FlowChips(items: ["مسلسلات", "أنمي"]) { animeOnly = $0 == "أنمي" }
@@ -36,10 +43,10 @@ struct HomeView: View {
                 if type == nil && store.feature(.continueWatching) && !store.progress.isEmpty {
                     ContinueRow()
                 }
-                if type == nil && store.feature(.topTen), let top = rows.first(where: { $0.type == "movie" }) ?? rows.first {
+                if type == nil && !stage && store.feature(.topTen), let top = rows.first(where: { $0.type == "movie" }) ?? rows.first {
                     TopTenRow(def: top)
                 }
-                if type == nil && store.feature(.becauseWatched), let last = store.progress.first, last.meta.id.hasPrefix("tt") {
+                if type == nil && !stage && store.feature(.becauseWatched), let last = store.progress.first, last.meta.id.hasPrefix("tt") {
                     BecauseRow(source: last.meta)
                 }
                 if loaded && rows.isEmpty {
@@ -53,9 +60,11 @@ struct HomeView: View {
                 }
                 if !loaded { ForEach(0..<3, id: \.self) { _ in RowSkeleton() } }
             }
-            .padding(.vertical, 12)
+            .padding(.top, stage && !hero.isEmpty ? 0 : 12)
+            .padding(.bottom, 12)
         }
         .scrollIndicators(.hidden)
+        .ignoresSafeArea(edges: stage && !hero.isEmpty ? .top : [])
         .toolbar(.hidden, for: .navigationBar)
         .task(id: "\(store.catalogVersion)|\(type ?? "all")") { await load() }
         .refreshable { await load() }
@@ -159,29 +168,35 @@ struct CatalogRow: View {
     var isFirst: Bool = false
     var onFirst: ([MetaPreview]) -> Void = { _ in }
     @Environment(AppModel.self) private var model
+    @Environment(Store.self) private var store
+    @Environment(\.horizontalSizeClass) private var size
     @State private var items: [MetaPreview] = []
     @State private var state = 0 // 0 loading, 1 done, 2 failed
 
     var body: some View {
+        // The tablet's posters under the new look: 200 pt wide on iPad (150 on iPhone), 22 pt apart.
+        let stage = store.feature(.mawjStage)
+        let w: CGFloat = stage ? (size == .regular ? 200 : 150) : 116
+        let h: CGFloat = stage ? w / 0.675 : w * 1.5
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(text: def.title) { model.push(.catalog(def)) }
                 .padding(.horizontal, 20)
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 12) {
+                LazyHStack(alignment: .top, spacing: stage ? 22 : 12) {
                     if state == 0 {
                         ForEach(0..<6, id: \.self) { _ in
-                            Shimmer().frame(width: 116, height: 174).clipShape(RoundedRectangle(cornerRadius: 14))
+                            Shimmer().frame(width: w, height: h).clipShape(RoundedRectangle(cornerRadius: stage ? 16 : 14))
                         }
                     }
                     ForEach(items) { m in
-                        Button { model.push(.detail(m)) } label: { PosterCard(meta: m) }
+                        Button { model.push(.detail(m)) } label: { PosterCard(meta: m, width: w) }
                             .buttonStyle(PressStyle())
                     }
                 }
                 .padding(.horizontal, 20)
             }
             .scrollIndicators(.hidden)
-            .frame(minHeight: 214)
+            .frame(minHeight: h + 40)
         }
         .opacity(state == 2 && items.isEmpty ? 0 : 1)
         .frame(height: state == 2 && items.isEmpty ? 0 : nil)

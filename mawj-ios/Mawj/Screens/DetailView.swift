@@ -23,8 +23,9 @@ struct DetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                backdrop
+                if store.feature(.mawjStage) { stageBackdrop } else { backdrop }
                 VStack(alignment: .leading, spacing: 16) {
+                    if store.feature(.mawjStage) { stageMeta }
                     actions
                     if let d = m.description {
                         Text(d).font(MawjFont.body(15)).foregroundStyle(p.ink.opacity(0.9))
@@ -79,6 +80,74 @@ struct DetailView: View {
         }
         .task { await load() }
         .task(id: preview.id) { extras = await Tmdb.extras(imdb: preview.id, type: preview.type) }
+    }
+
+    @State private var stageWidth: CGFloat = 390
+
+    /// «واجهة موج الجديدة»: the tablet's title stage — the picture from the top edge, a long fade
+    /// into the page, the logo (or the name) and the genres centred over its foot.
+    private var stageBackdrop: some View {
+        let pad = size == .regular
+        let h = pad ? min(420, max(300, stageWidth * 0.42)) : min(760, max(420, stageWidth * 1.33))
+        let fade: CGFloat = pad ? 360 : 320
+        return ZStack(alignment: .bottom) {
+            RemoteImage(url: m.background ?? m.poster)
+                .frame(height: h)
+                .frame(maxWidth: .infinity)
+                .clipped()
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: p.background.opacity(0.04), location: 0.16),
+                .init(color: p.background.opacity(0.14), location: 0.32),
+                .init(color: p.background.opacity(0.34), location: 0.50),
+                .init(color: p.background.opacity(0.62), location: 0.68),
+                .init(color: p.background.opacity(0.84), location: 0.84),
+                .init(color: p.background, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+                .frame(height: fade)
+            VStack(spacing: 8) {
+                if let logo = m.logo {
+                    RemoteImage(url: logo, contentMode: .fit)
+                        .frame(width: stageWidth * (pad ? 0.56 : 0.6), height: pad ? 72 : 80)
+                } else {
+                    let arabic = m.name.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+                    Text(m.name)
+                        .font(arabic ? MawjFont.logo(pad ? 40 : 46) : MawjFont.title(pad ? 36 : 44))
+                        .foregroundStyle(p.ink)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                }
+                if !m.genres.isEmpty {
+                    Text(m.genres.prefix(3).joined(separator: " • ")).font(MawjFont.body(14)).foregroundStyle(p.muted)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, pad ? 32 : 18)
+            .padding(.bottom, 46)
+            .riseIn()
+        }
+        .frame(height: h)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stageWidth = $0 }
+    }
+
+    /// The facts the classic backdrop carried (moon rating, year, length, age, tagline), centred
+    /// under the stage.
+    private var stageMeta: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                if let r = m.rating.flatMap(Double.init) ?? extras?.score { StageRating(value: r) }
+                if let y = m.year { Text(y) }
+                if let rt = meta?.runtime ?? extras?.runtime.map({ "\($0) د" }) { Text(rt) }
+                if let c = extras?.certification { Chip(text: c) }
+            }
+            .font(MawjFont.body(14))
+            .foregroundStyle(p.muted)
+            if let tagline = extras?.tagline {
+                Text(tagline).font(MawjFont.body(13).italic()).foregroundStyle(p.accent.opacity(0.9))
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var backdrop: some View {

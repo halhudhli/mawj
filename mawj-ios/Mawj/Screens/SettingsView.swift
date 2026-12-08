@@ -11,7 +11,7 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("الإعدادات").font(MawjFont.title(32)).foregroundStyle(p.ink)
+                PageTitle(text: "الإعدادات")
 
                 hall("الحساب", motion: "user-switch-swap", detail: account.email ?? "تسجيل الدخول بحساب نوفيو") { model.push(.account) }
                 hall("حسابي", motion: "podium-rise", detail: "ذوق المشاهدة والأرقام") { model.push(.profile) }
