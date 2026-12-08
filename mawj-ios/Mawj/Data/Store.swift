@@ -17,6 +17,8 @@ enum Feature: String, CaseIterable, Identifiable {
     // Tablet parity
     case personPage, actorProgress, actorStartHere, actorMarathon, actorPhotosYears, actorVoiceRoles
     case personalNotes, watchedOutside, heroTrailer
+    case companion, trivia, soundtrack, filmingLocations, bookVsScreen, endingExplained, characterGuide, parentsGuide, describeSearch
+    case whoInScene, episodeQuiz
 
     var id: String { rawValue }
 
@@ -85,6 +87,17 @@ enum Feature: String, CaseIterable, Identifiable {
         case .personalNotes: "ملاحظاتي"
         case .watchedOutside: "شاهدته خارج موج"
         case .heroTrailer: "إعلان الواجهة"
+        case .companion: "رفيق موج"
+        case .trivia: "هل تعلم؟"
+        case .soundtrack: "الموسيقى التصويرية"
+        case .filmingLocations: "مواقع التصوير"
+        case .bookVsScreen: "بين الرواية والشاشة"
+        case .endingExplained: "شرح النهاية"
+        case .characterGuide: "دليل الشخصيات بدون حرق"
+        case .parentsGuide: "دليل المحتوى للأهل"
+        case .describeSearch: "البحث بالوصف"
+        case .whoInScene: "من في المشهد؟"
+        case .episodeQuiz: "اختبار الحلقة"
         }
     }
 
@@ -153,6 +166,17 @@ enum Feature: String, CaseIterable, Identifiable {
         case .personalNotes: "ملاحظة خاصة لكل عمل لا يراها غيرك."
         case .watchedOutside: "تسجيل ما شوهد في السينما أو على منصة أخرى ليكتمل السجل."
         case .heroTrailer: "يعمل إعلان العمل بلا صوت خلف «مدّ الليلة» بعد ثوانٍ."
+        case .companion: "في صفحة العمل: سؤال عن العمل بلا حرق، عبر Gemini."
+        case .trivia: "معلومات من خلف الكواليس عن العمل بلا حرق (عبر Gemini)."
+        case .soundtrack: "أغاني العمل ومتى تُسمع، مع فتحها في أنغامي أو سبوتيفاي أو يوتيوب (عبر Gemini)."
+        case .filmingLocations: "الأماكن الحقيقية التي صُوّر فيها العمل، وكل موقع يُفتح على الخريطة (عبر Gemini)."
+        case .bookVsScreen: "إن كان العمل مقتبساً من كتاب: أهم الفروق بينهما، بعد تنبيه الحرق (عبر Gemini)."
+        case .endingExplained: "شرح نهاية العمل ومعناها، ويُطلب تأكيد قبل عرض الحرق."
+        case .characterGuide: "الشخصيات الرئيسية ومن يؤديها، حتى الحلقة التي تمت مشاهدتها فقط."
+        case .parentsGuide: "التصنيف العمري ومستوى العنف والألفاظ والمشاهد غير اللائقة قبل المشاهدة."
+        case .describeSearch: "يُكتب وصف العمل (مثل «رجل عالق في المريخ») فيظهر العمل."
+        case .whoInScene: "من أدوات المشغّل: تُلتقط الصورة الحالية ويُتعرَّف على الممثلين الظاهرين فيها وشخصياتهم (عبر Gemini)."
+        case .episodeQuiz: "من أدوات المشغّل: ثلاثة أسئلة خفيفة عن الحلقة التي انتهت (عبر Gemini)."
         }
     }
 
@@ -182,6 +206,9 @@ enum Feature: String, CaseIterable, Identifiable {
         case .personPage, .actorProgress, .actorStartHere, .actorMarathon, .actorPhotosYears, .actorVoiceRoles: .discover
         case .personalNotes, .watchedOutside: .title
         case .heroTrailer: .look
+        case .companion, .trivia, .soundtrack, .filmingLocations, .bookVsScreen, .endingExplained, .characterGuide, .parentsGuide: .title
+        case .describeSearch: .discover
+        case .whoInScene, .episodeQuiz: .playback
         }
     }
 }

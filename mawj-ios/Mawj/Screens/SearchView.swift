@@ -11,6 +11,20 @@ struct SearchView: View {
     @FocusState private var focused: Bool
     @State private var suggestions: [TmdbTitle] = []
 
+    @State private var describing = false
+
+    private func byDescription() async {
+        describing = true
+        defer { describing = false }
+        let prompt = "حدّد الفيلم أو المسلسل الذي يطابق هذا الوصف، وأعد اسمه الإنجليزي الرسمي فقط في سطر واحد دون أي كلام آخر. الوصف: \(query)"
+        switch await Gemini.ask(prompt) {
+        case .success(let t):
+            let name = t.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: CharacterSet(charactersIn: " \"«»*")) ?? ""
+            if !name.isEmpty { query = name; remember() }
+        case .failure(let f): model.show(Gemini.describe(f))
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -28,6 +42,15 @@ struct SearchView: View {
                         Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(p.muted) }
                             .accessibilityLabel("مسح")
                             .frame(width: 44, height: 44)
+                    }
+                    if store.feature(.describeSearch) && Gemini.available && query.split(separator: " ").count >= 3 {
+                        // «البحث بالوصف»: a description becomes the title's name.
+                        Button { Task { await byDescription() } } label: {
+                            if describing { ProgressView().tint(p.accent) } else { Image(systemName: "sparkles").foregroundStyle(p.accent) }
+                        }
+                        .accessibilityLabel("البحث بالوصف")
+                        .frame(width: 44, height: 44)
+                        .disabled(describing)
                     }
                 }
                 .padding(.horizontal, 16)

@@ -50,8 +50,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Episode map, time left, countdown, calendar, release reminder | IdeasTitle | done | |
 | Share card | done | done | |
 | Personal notes, watched outside | TitleNotes | done (batch 2) | notes in UserDefaults (in the backup) |
-| Parents guide | — | missing | |
-| Character guide, trivia, soundtrack, filming locations, book vs screen, ending explained | — | missing | need Gemini (key not yet passed to the iOS build) |
+| Parents guide | CompanionCard (Gemini) | done (batch 3) | |
+| رفيق موج: free question, trivia, character guide, parents guide, soundtrack, filming locations, book vs screen, ending explained | CompanionCard | done (batch 3) | Gemini key now passed to the iOS build from LUXO_GEMINI_KEY (length only in logs); links to maps/music apps not yet tappable |
 | Franchises (collections of parts) | — | missing | TMDB collections |
 | Quotes saved from the player | — | missing | |
 
@@ -82,7 +82,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Player look (top row, gold ring, glass dock, skip pill) | stage controls | done | |
 | «المزيد» as «أدوات موج» tiles in groups | toolsSheet | done (batch 1) | |
 | Subtitles from file, encoding fix, delay per title, fonts | partial | partial | delay per title missing; encoding via mpv sub-codepage |
-| Subtitle translate (Gemini), episode quiz, who in scene, companion | — | missing | need Gemini |
+| Episode quiz, who in scene | «أدوات موج» tiles → Gemini | done (batch 3) | |
+| Subtitle translate (Gemini), companion voice | — | missing | |
 | Audio FX, colors, A-B, screenshot, bookmarks, sleep, stall guard, skip intro | done | done | |
 | Picture pack (MEMC / Anime4K / deband), sound pack | — | missing | mpv filters on iOS where Metal allows |
 | Film reel while scrubbing | — | missing | |
@@ -98,7 +99,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Tablet | Swift | Status |
 |---|---|---|
 | Search, suggestions, recents | done | done |
-| Describe search (voice), image search, quote finder | — | missing (Gemini) |
+| Describe search (text) | sparkles button in search | done (batch 3) |
+| Voice search, image search, quote finder | — | missing (Gemini) |
 
 ## Library and profile
 

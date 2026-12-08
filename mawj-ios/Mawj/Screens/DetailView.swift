@@ -43,6 +43,7 @@ struct DetailView: View {
                     if store.feature(.personalNotes) || store.feature(.watchedOutside) {
                         TitleNotes(meta: m, minutes: extras?.runtime)
                     }
+                    CompanionCard(meta: m)
                     if let extras, !extras.cast.isEmpty || !extras.crew.isEmpty { castRow(extras) }
                     else if let meta, !meta.cast.isEmpty || !meta.directors.isEmpty { people(meta) }
                     if let meta, m.isSeries, !meta.videos.isEmpty { episodes(meta) }

@@ -16,6 +16,7 @@ enum Config {
 
     static var supaKey: String { value("MawjSupaKey") }
     static var tmdbKey: String { value("MawjTmdbKey") }
+    static var geminiKey: String { value("MawjGeminiKey") }
     static var introDbURL: String {
         var u = value("MawjIntroDbURL")
         while u.hasSuffix("/") { u.removeLast() }

@@ -460,6 +460,7 @@ struct PlayerScreen: View {
     @State private var locked = false
     @State private var importing = false
     @State private var shot: SharedImage?
+    @State private var companion: CompanionAnswer?
     @State private var myRating = 0
     @Environment(AppModel.self) private var app
 
@@ -529,6 +530,11 @@ struct PlayerScreen: View {
             if case .success(let url) = result { model.addSubtitleFile(url) }
         }
         .sheet(item: $shot) { item in ShareSheet(items: [item.image]) }
+        .sheet(item: $companion) { a in
+            CompanionAnswerSheet(answer: a).environment(\.mawj, p)
+                .presentationDetents([.medium, .large])
+                .presentationBackground(Color(hex: 0x0B1520))
+        }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .environment(\.layoutDirection, .rightToLeft)
@@ -1066,6 +1072,27 @@ struct PlayerScreen: View {
             moment.append(ToolTileItem(name: "لقطة شاشة", symbol: "camera") {
                 panel = nil
                 Task { if let img = await model.screenshot() { shot = SharedImage(image: img) } else { app.show("تعذّر التقاط الصورة.") } }
+            })
+        }
+        if store.feature(.whoInScene) && Gemini.available {
+            moment.append(ToolTileItem(name: "من في المشهد؟", symbol: "person.2.crop.square.stack") {
+                panel = nil
+                let r = model.request
+                Task {
+                    guard let img = await model.screenshot() else { app.show("تعذّر التقاط الصورة."); return }
+                    let who = r.episode.map { "\(r.meta.name) الموسم \($0.season) الحلقة \($0.number)" } ?? r.meta.name
+                    companion = CompanionAnswer(title: "من في المشهد؟",
+                        prompt: "هذه لقطة من «\(who)». تعرّف على الممثلين الظاهرين فيها وأسماء شخصياتهم، بالعربية الفصحى وبنقاط قصيرة، دون كشف أحداث.", image: img)
+                }
+            })
+        }
+        if store.feature(.episodeQuiz) && Gemini.available {
+            moment.append(ToolTileItem(name: "اختبار الحلقة", symbol: "questionmark.bubble") {
+                panel = nil
+                let r = model.request
+                let who = r.episode.map { "الحلقة \($0.number) من الموسم \($0.season) من مسلسل «\(r.meta.name)»" } ?? "فيلم «\(r.meta.name)»"
+                companion = CompanionAnswer(title: "اختبار الحلقة",
+                    prompt: "اكتب ثلاثة أسئلة خفيفة متعددة الخيارات عن \(who)، بالعربية الفصحى، ثم الإجابات الصحيحة في النهاية تحت عنوان «الإجابات».")
             })
         }
         if store.feature(.abLoop) {

@@ -32,6 +32,8 @@
 	<string>$(MAWJ_SUPA_URL)</string>
 	<key>MawjSupaKey</key>
 	<string>$(MAWJ_SUPA_KEY)</string>
+	<key>MawjGeminiKey</key>
+	<string>$(MAWJ_GEMINI_KEY)</string>
 	<key>MawjTmdbKey</key>
 	<string>$(MAWJ_TMDB_KEY)</string>
 	<key>MawjIntroDbURL</key>
