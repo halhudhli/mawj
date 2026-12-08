@@ -264,3 +264,194 @@ struct MawjWhyCard: View {
         }
     }
 }
+
+/// «ماذا يُشاهَد الليلة؟»: a card on the home page; the sheet picks three titles by mood and kind
+/// from the rows on the home page.
+struct TonightCard: View {
+    let pool: [MetaPreview]
+    @Environment(\.mawj) private var p
+    @Environment(AppModel.self) private var model
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles").font(.title2).foregroundStyle(p.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("ماذا يُشاهَد الليلة؟").font(MawjFont.body(16).weight(.bold)).foregroundStyle(.white)
+                    Text("اختيار المزاج يعطي اقتراحات من الكتالوج").font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.75))
+                }
+                Spacer()
+                Image(systemName: "chevron.left").foregroundStyle(p.accent)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 16)
+            .background(LinearGradient(colors: [p.accent.opacity(0.16), Color(hex: 0x070D14).opacity(0.35)], startPoint: .leading, endPoint: .trailing),
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.accent.opacity(0.45), lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
+        .padding(.horizontal, 20)
+        .sheet(isPresented: $open) {
+            TonightSheet(pool: pool) { m in
+                open = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { model.push(.detail(m)) }
+            }
+            .environment(\.mawj, p)
+            .presentationDetents([.large])
+            .presentationBackground(Color(hex: 0x0B1520))
+        }
+    }
+}
+
+private struct TonightSheet: View {
+    let pool: [MetaPreview]
+    let onOpen: (MetaPreview) -> Void
+    @Environment(\.mawj) private var p
+    @State private var mood = 0
+    @State private var kind = 2
+    @State private var picks: [MetaPreview]?
+
+    private let moods: [(String, [String])] = [
+        ("خفيف ومضحك", ["comedy", "animation", "family", "كوميدي", "رسوم", "عائلي"]),
+        ("أكشن وحماس", ["action", "adventure", "thriller", "أكشن", "حركة", "مغامرة", "إثارة"]),
+        ("رعب وتشويق", ["horror", "thriller", "mystery", "رعب", "إثارة", "غموض"]),
+        ("رومانسي", ["romance", "drama", "رومانس", "دراما"]),
+        ("دراما عميقة", ["drama", "history", "war", "crime", "دراما", "تاريخ", "حرب", "جريمة"]),
+        ("عائلي", ["family", "animation", "adventure", "عائلي", "رسوم", "مغامرة"]),
+    ]
+    private let kinds = ["فيلم الليلة", "مسلسل أبدأه", "ما يهم"]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("ماذا يُشاهَد الليلة؟").font(MawjFont.title(24)).foregroundStyle(.white).padding(.top, 20)
+                Text("اختيار مزاج للحصول على اقتراح").font(MawjFont.body(13)).foregroundStyle(.white.opacity(0.7))
+                Text("المزاج").font(MawjFont.body(14).weight(.bold)).foregroundStyle(.white.opacity(0.7))
+                chips(moods.map(\.0), selected: mood) { mood = $0 }
+                Text("المطلوب").font(MawjFont.body(14).weight(.bold)).foregroundStyle(.white.opacity(0.7))
+                chips(kinds, selected: kind) { kind = $0 }
+                GoldButton(title: "اقتراح", symbol: "sparkles") { run() }.frame(maxWidth: .infinity)
+                if let picks {
+                    if picks.isEmpty {
+                        Text("لم يُعثر على ما يناسب هذا الطلب في الفهرس الحالي. يمكن تجربة مزاج آخر.")
+                            .font(MawjFont.body(14)).foregroundStyle(.white.opacity(0.8))
+                    }
+                    ForEach(picks) { m in
+                        Button { onOpen(m) } label: {
+                            HStack(spacing: 12) {
+                                RemoteImage(url: m.poster).frame(width: 70, height: 104).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(m.name).font(MawjFont.body(16).weight(.bold)).foregroundStyle(.white).lineLimit(2)
+                                    Text([m.year, m.genres.prefix(2).joined(separator: " · ")].compactMap { $0 }.joined(separator: " · "))
+                                        .font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.65))
+                                    if let d = m.description { Text(d).font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.75)).lineLimit(2) }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(10)
+                            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+            }
+            .padding(.horizontal, 18).padding(.bottom, 24)
+        }
+    }
+
+    private func chips(_ items: [String], selected: Int, pick: @escaping (Int) -> Void) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, label in
+                    Button { pick(i) } label: {
+                        Text(label).font(MawjFont.body(14).weight(i == selected ? .bold : .medium))
+                            .foregroundStyle(i == selected ? Color(hex: 0x070D14) : .white)
+                            .padding(.horizontal, 16).frame(minHeight: 40)
+                            .background(i == selected ? AnyShapeStyle(p.accent) : AnyShapeStyle(Color.white.opacity(0.06)), in: Capsule())
+                            .overlay(Capsule().stroke(i == selected ? .clear : .white.opacity(0.14), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func run() {
+        let words = moods[mood].1
+        var seen = Set<String>()
+        let fit = pool.filter { m in
+            (kind == 2 || (kind == 0 ? !m.isSeries : m.isSeries))
+                && m.genres.contains { g in words.contains { g.localizedCaseInsensitiveContains($0) } }
+                && seen.insert(m.id).inserted
+        }
+        withAnimation { picks = Array(fit.shuffled().prefix(3)) }
+    }
+}
+
+/// «التالي»: the next episodes of the series in «قائمتي» as cinema tickets, at the end of the home
+/// page under the new look (the tablet's countdown strip).
+struct NextStrip: View {
+    @Environment(Store.self) private var store
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+    @State private var rows: [(MetaPreview, TmdbNextEpisode)] = []
+
+    var body: some View {
+        Group {
+            if !rows.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle(text: "التالي") { model.push(.upcoming) }.padding(.horizontal, 20)
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 14) {
+                            ForEach(rows, id: \.0.id) { m, n in
+                                Button { model.push(.detail(m)) } label: { ticket(m, n) }.buttonStyle(PressStyle())
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+        }
+        .task(id: store.library.count) { await load() }
+    }
+
+    private func ticket(_ m: MetaPreview, _ n: TmdbNextEpisode) -> some View {
+        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: Calendar.current.startOfDay(for: n.airDate)).day ?? 0
+        return HStack(spacing: 0) {
+            HStack(spacing: 10) {
+                RemoteImage(url: m.poster).frame(width: 48, height: 72).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(m.name).font(MawjFont.body(14).weight(.semibold)).foregroundStyle(p.ink).lineLimit(1)
+                    Text("م\(n.season) · ح\(n.number)").font(MawjFont.body(12)).foregroundStyle(p.muted)
+                    Text(n.airDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "ar"))))
+                        .font(MawjFont.body(11)).foregroundStyle(p.muted)
+                }
+            }
+            .padding(10)
+            .frame(width: 200, alignment: .leading)
+            // The perforated cut of a ticket.
+            VStack(spacing: 4) { ForEach(0..<8, id: \.self) { _ in Circle().fill(p.background).frame(width: 4, height: 4) } }
+            VStack(spacing: 0) {
+                Text(days <= 0 ? "اليوم" : "\(days)").font(MawjFont.title(days <= 0 ? 16 : 26)).foregroundStyle(p.accent)
+                if days > 0 { Text("يوم").font(MawjFont.body(10)).foregroundStyle(p.muted) }
+            }
+            .frame(width: 64)
+        }
+        .frame(height: 92)
+        .background(Color(hex: 0x0D1620), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(p.accent.opacity(0.28), lineWidth: 1))
+    }
+
+    private func load() async {
+        let series = Array(store.library.filter(\.isSeries).prefix(20))
+        guard !series.isEmpty else { rows = []; return }
+        var got: [(MetaPreview, TmdbNextEpisode)] = []
+        await withTaskGroup(of: (MetaPreview, TmdbNextEpisode?).self) { group in
+            for m in series { group.addTask { (m, await Tmdb.nextEpisode(imdb: m.id)) } }
+            for await (m, n) in group { if let n { got.append((m, n)) } }
+        }
+        rows = Array(got.sorted { $0.1.airDate < $1.1.airDate }.prefix(12))
+    }
+}

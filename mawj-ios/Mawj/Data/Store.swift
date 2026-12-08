@@ -14,6 +14,9 @@ enum Feature: String, CaseIterable, Identifiable {
     case episodeMap, finishPlan, whereToWatch, mediaGallery, shareCard, countdown, calendar
     case pickWheel, timeBudget, tierList, unfinished, monthChallenge, yearInMawj, badges
     case seasonalThemes, completedStamp, newEpisodeAlerts, eveningPick, memories
+    // Tablet parity
+    case personPage, actorProgress, actorStartHere, actorMarathon, actorPhotosYears, actorVoiceRoles
+    case personalNotes, watchedOutside, heroTrailer
 
     var id: String { rawValue }
 
@@ -73,6 +76,15 @@ enum Feature: String, CaseIterable, Identifiable {
         case .newEpisodeAlerts: "تنبيه الحلقات الجديدة"
         case .eveningPick: "اقتراح المساء"
         case .memories: "ذكريات المشاهدة"
+        case .personPage: "صفحة الممثل بتصميم موج"
+        case .actorProgress: "تقدّم المشاهدة في أعمال الممثل"
+        case .actorStartHere: "من أين أبدأ؟"
+        case .actorMarathon: "ماراثون الممثل"
+        case .actorPhotosYears: "صوره عبر السنين"
+        case .actorVoiceRoles: "الأدوار الصوتية"
+        case .personalNotes: "ملاحظاتي"
+        case .watchedOutside: "شاهدته خارج موج"
+        case .heroTrailer: "إعلان الواجهة"
         }
     }
 
@@ -132,12 +144,21 @@ enum Feature: String, CaseIterable, Identifiable {
         case .newEpisodeAlerts: "تنبيه في يوم نزول حلقة جديدة لمسلسل في القائمة."
         case .eveningPick: "اقتراح عمل من القائمة كل مساء."
         case .memories: "تذكير بما شوهد في اليوم نفسه من سنة سابقة."
+        case .personPage: "صورة كاملة كبيرة، اشتهر بـ، والأعمال بترتيب وفلتر تقييم، والأفلام والمسلسلات منفصلة."
+        case .actorProgress: "في صفحة الممثل: دائرة بعدد ما شوهد من أعماله."
+        case .actorStartHere: "ثلاثة اختيارات من أعمال الممثل غير المشاهَدة: الأعلى تقييماً، والأشهر، وجوهرة مخفية."
+        case .actorMarathon: "أفضل أعماله غير المشاهَدة مرتبة زمنياً، مع إضافتها كلها إلى المكتبة بضغطة."
+        case .actorPhotosYears: "صور الممثل مرتبة من بداياته إلى اليوم."
+        case .actorVoiceRoles: "قسم للأعمال التي أدّى فيها الممثل بصوته."
+        case .personalNotes: "ملاحظة خاصة لكل عمل لا يراها غيرك."
+        case .watchedOutside: "تسجيل ما شوهد في السينما أو على منصة أخرى ليكتمل السجل."
+        case .heroTrailer: "يعمل إعلان العمل بلا صوت خلف «مدّ الليلة» بعد ثوانٍ."
         }
     }
 
     var defaultOn: Bool {
         switch self {
-        case .worldStill, .themeByTime, .newEpisodeAlerts, .eveningPick, .memories: false
+        case .worldStill, .themeByTime, .newEpisodeAlerts, .eveningPick, .memories, .heroTrailer: false
         default: true
         }
     }
@@ -158,6 +179,9 @@ enum Feature: String, CaseIterable, Identifiable {
         case .pickWheel, .timeBudget, .tierList, .unfinished, .monthChallenge, .yearInMawj, .badges: .discover
         case .seasonalThemes, .completedStamp: .look
         case .newEpisodeAlerts, .eveningPick, .memories: .alerts
+        case .personPage, .actorProgress, .actorStartHere, .actorMarathon, .actorPhotosYears, .actorVoiceRoles: .discover
+        case .personalNotes, .watchedOutside: .title
+        case .heroTrailer: .look
         }
     }
 }
@@ -214,6 +238,8 @@ final class Store {
     var history: [WatchLog] = [] { didSet { if let data = try? JSONEncoder().encode(history) { d.set(data, forKey: "watchLog") } } }
     /// «التقييم بعد المشاهدة»: a title's rating out of 10.
     var ratings: [String: Int] = [:] { didSet { d.set(ratings, forKey: "ratings") } }
+    /// «ملاحظاتي»: a private note per title.
+    var notes: [String: String] = [:] { didSet { d.set(notes, forKey: "notes") } }
     /// «ترتيبي الخاص»: a title's tier (S, A, B, C, D).
     var tiers: [String: String] = [:] { didSet { d.set(tiers, forKey: "tiers") } }
     /// The titles placed in a tier, kept so the page can draw them.
@@ -260,6 +286,7 @@ final class Store {
     private func loadIdeas() {
         history = d.data(forKey: "watchLog").flatMap { try? JSONDecoder().decode([WatchLog].self, from: $0) } ?? []
         ratings = (d.dictionary(forKey: "ratings") as? [String: Int]) ?? [:]
+        notes = (d.dictionary(forKey: "notes") as? [String: String]) ?? [:]
         tiers = (d.dictionary(forKey: "tiers") as? [String: String]) ?? [:]
         tierItems = d.data(forKey: "tierItems").flatMap { try? JSONDecoder().decode([MetaPreview].self, from: $0) } ?? []
         monthGoal = (d.object(forKey: "monthGoal") as? Int) ?? 20
@@ -312,7 +339,7 @@ final class Store {
     /// The keys a backup carries (settings, library, lists, positions). Keys and sign-ins stay out.
     static let backupKeys = ["addons", "addonsOff", "features", "world", "layout", "subLang", "audioLang", "subSize",
                              "library", "progress", "watched", "recentSearches", "userLists", "customAccent", "kidsLimit",
-                             "watchLog", "ratings", "tiers", "tierItems", "monthGoal", "eveningHour"]
+                             "watchLog", "ratings", "tiers", "tierItems", "monthGoal", "eveningHour", "notes"]
 
     /// Re-reads everything after a backup is restored.
     func reloadFromDefaults() {

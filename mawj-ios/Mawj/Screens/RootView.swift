@@ -118,6 +118,7 @@ struct RootView: View {
         case .downloads: DownloadsView()
         case .profile: ProfileView()
         case .studio(let c): StudioView(company: c)
+        case .person(let x): PersonView(person: x)
         case .list(let id): UserListView(id: id)
         case .theme: ThemeStudioView()
         case .backup: BackupView()

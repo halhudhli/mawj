@@ -47,6 +47,7 @@ struct HomeView: View {
                 if type == nil && stage && !pool.isEmpty {
                     // «بوصلة المزاج», as on the tablet, under «متابعة المشاهدة».
                     MawjMoodCompass(pool: shownRows.flatMap { pool[$0.key] ?? [] })
+                    TonightCard(pool: shownRows.flatMap { pool[$0.key] ?? [] })
                 }
                 if type == nil && !stage && store.feature(.topTen), let top = rows.first(where: { $0.type == "movie" }) ?? rows.first {
                     TopTenRow(def: top)
@@ -64,6 +65,7 @@ struct HomeView: View {
                     }
                 }
                 if !loaded { ForEach(0..<3, id: \.self) { _ in RowSkeleton() } }
+                if type == nil && stage && store.feature(.countdown) { NextStrip() }
             }
             .padding(.top, stage && !hero.isEmpty ? 0 : 12)
             .padding(.bottom, 12)

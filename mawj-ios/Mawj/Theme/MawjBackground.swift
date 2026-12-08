@@ -17,7 +17,7 @@ struct MawjBackground: View {
         // As on the tablet: the sea rests only under pages with their own picture (a title, a
         // company or network); settings and list pages keep it moving.
         switch model.topRoute {
-        case .detail?, .studio?: return true
+        case .detail?, .studio?, .person?: return true
         default: return false
         }
     }

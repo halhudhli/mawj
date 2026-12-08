@@ -43,6 +43,8 @@ struct StageHero: View {
     @Environment(\.mawj) private var p
     @Environment(\.horizontalSizeClass) private var size
     @State private var width: CGFloat = 390
+    @State private var trailerKey: String?
+    @Environment(Store.self) private var store
 
     var body: some View {
         let layout = StageHeroLayout.of(width: width, pad: size == .regular)
@@ -60,6 +62,15 @@ struct StageHero: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: layout.height)
             .allowsHitTesting(true)
+
+            if let key = trailerKey, store.feature(.heroTrailer) {
+                // «إعلان الواجهة»: muted, behind the fades, after a short wait on the same title.
+                StageTrailer(key: key)
+                    .frame(width: width, height: layout.height)
+                    .clipped()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
 
             // The fades: over the whole picture, then into the page at the bottom.
             LinearGradient(colors: [p.background.opacity(0.02), p.background.opacity(0.12), p.background.opacity(0.34), p.background.opacity(0.78)],
@@ -100,9 +111,20 @@ struct StageHero: View {
         .task(id: items.count) {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(7))
-                guard !items.isEmpty else { continue }
+                // While a trailer plays the stage stays on its title.
+                guard !items.isEmpty, trailerKey == nil else { continue }
                 withAnimation(.easeInOut(duration: 0.6)) { index = (index + 1) % items.count }
             }
+        }
+        .task(id: "\(index)|\(store.feature(.heroTrailer))") {
+            trailerKey = nil
+            guard store.feature(.heroTrailer), items.indices.contains(index) else { return }
+            let m = items[index]
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, m.id.hasPrefix("tt") else { return }
+            let key = await Tmdb.extras(imdb: m.id, type: m.type)?.trailerKey
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.8)) { trailerKey = key }
         }
     }
 

@@ -21,14 +21,14 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Tablet | Swift | Status | Note |
 |---|---|---|---|
 | «مدّ الليلة» stage | StageHero | done | |
-| Hero trailer (setting, off by default; YouTube resolved and played in-app) | — | missing | iOS: muted embedded YouTube player (WKWebView) instead of the Android stream resolver |
+| Hero trailer (setting, off by default; YouTube resolved and played in-app) | StageTrailer «إعلان الواجهة» | done (batch 2) | iOS: muted embedded YouTube player (WKWebView) بدل محلّل البث في أندرويد |
 | متابعة المشاهدة | ContinueRow | done | |
 | بوصلة المزاج | MawjMoodCompass | done (batch 1) | |
-| وش أشوف الليلة؟ (tonight card) | — | missing | |
+| ماذا يُشاهَد الليلة؟ (tonight card) | TonightCard | partial (batch 2) | mood + kind picks done; the free-text ask needs Gemini |
 | الجزر (collections as islands) | — | missing | needs Nuvio collections (folders) — not in Swift |
 | Collections / folders, collection editor | — | missing | |
 | Catalog rows with horizon titles | CatalogRow | done | |
-| العد التنازلي on home, countdown page | ticket on title page | partial | |
+| «التالي» strip on home, countdown page | NextStrip, UpcomingView | done (batch 2) | world schedule (non-library shows) missing |
 | لأنه تمت مشاهدة… | BecauseRow (hidden under the new look, as on the tablet) | done | |
 | Top 10 numerals (hidden under the new look) | TopTenRow | done | |
 | Discovery queue (swipe cards) | — | missing | |
@@ -42,14 +42,15 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | خط الحلقات | MawjEpisodeLine | done (batch 1) | TMDB episode scores |
 | لماذا قد يعجب | MawjWhyCard | done (batch 1) | |
 | Episodes list, seasons | episodes() | done | |
-| Cast row → person page | castRow | partial | person page missing |
+| Cast row → person page | castRow → PersonView | done (batch 2) | |
 | Similar / recommendations | similarRow | done | |
 | Companies chips → company page | CompanyChips → StudioPage | done | |
 | Media hub (backdrops, posters, logos, videos) | mediaGallery | partial | logos and videos missing |
 | Where to watch | done | done | |
 | Episode map, time left, countdown, calendar, release reminder | IdeasTitle | done | |
 | Share card | done | done | |
-| Parents guide, personal notes, watched outside | — | missing | |
+| Personal notes, watched outside | TitleNotes | done (batch 2) | notes in UserDefaults (in the backup) |
+| Parents guide | — | missing | |
 | Character guide, trivia, soundtrack, filming locations, book vs screen, ending explained | — | missing | need Gemini (key not yet passed to the iOS build) |
 | Franchises (collections of parts) | — | missing | TMDB collections |
 | Quotes saved from the player | — | missing | |
@@ -58,7 +59,9 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 
 | Tablet | Swift | Status |
 |---|---|---|
-| Person page (photo, known for, collaborators, filters) and the actor extras (progress, start here, marathon, photos by year, voice roles, compare, six degrees, still quiz, world map, facts, birthday) | — | missing |
+| Person page (photo, known for, filters, films / series apart) | PersonView | done (batch 2) |
+| Actor extras: progress, start here, marathon, photos, voice roles | PersonView | done (batch 2) — progress matches by title name |
+| Actor extras: best collaborators, compare, six degrees, still quiz, world map, facts (Gemini), birthday | — | missing |
 | Company page («قاعة العرض» hall) | StudioPage (titles grid) | partial |
 
 ## Streams

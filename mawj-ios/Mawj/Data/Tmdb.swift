@@ -283,3 +283,47 @@ extension Tmdb {
         return o.arr("results").compactMap { title($0, kind: "movie") }
     }
 }
+
+// MARK: «صفحة الممثل بتصميم موج»
+
+struct TmdbPersonDetail: Hashable {
+    let id: Int
+    let name: String
+    let photo: String?
+    let bigPhoto: String?
+    let department: String?
+    let birthday: String?
+    let place: String?
+    let bio: String?
+    let works: [TmdbTitle]
+    let popularity: [Int: Double]
+    let voice: Set<Int>
+    let photos: [String]
+}
+
+extension Tmdb {
+    /// A person with their films and series (cast and crew), for the person page.
+    static func person(_ id: Int) async -> TmdbPersonDetail? {
+        guard available, let o = await get("/person/\(id)", "append_to_response=combined_credits,images", ttl: 86400) else { return nil }
+        var seen = Set<Int>()
+        var works: [TmdbTitle] = []
+        var pop: [Int: Double] = [:]
+        var voice = Set<Int>()
+        let credits = o.obj("combined_credits")
+        let rows = (credits?.arr("cast") ?? []) + (credits?.arr("crew") ?? [])
+        for r in rows {
+            guard let kind = r.str("media_type"), ["movie", "tv"].contains(kind), let t = title(r, kind: kind) else { continue }
+            if (r.str("character") ?? "").localizedCaseInsensitiveContains("voice") { voice.insert(t.id) }
+            if seen.insert(t.id).inserted {
+                works.append(t)
+                pop[t.id] = Double(r.str("popularity") ?? "") ?? 0
+            }
+        }
+        let photos = (o.obj("images")?.arr("profiles") ?? []).compactMap { image($0.str("file_path"), size: "w342") }
+        return TmdbPersonDetail(
+            id: id, name: o.str("name") ?? "", photo: image(o.str("profile_path"), size: "w342"),
+            bigPhoto: image(o.str("profile_path"), size: "h632"), department: o.str("known_for_department"),
+            birthday: o.str("birthday"), place: o.str("place_of_birth"), bio: o.str("biography"),
+            works: works, popularity: pop, voice: voice, photos: photos)
+    }
+}

@@ -144,6 +144,7 @@ enum Route: Hashable {
     case tiers
     case upcoming
     case notifications
+    case person(TmdbPerson)
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

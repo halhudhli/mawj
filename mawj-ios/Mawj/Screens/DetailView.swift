@@ -40,6 +40,9 @@ struct DetailView: View {
                         }
                         MawjWhyCard(meta: meta, extras: extras)
                     }
+                    if store.feature(.personalNotes) || store.feature(.watchedOutside) {
+                        TitleNotes(meta: m, minutes: extras?.runtime)
+                    }
                     if let extras, !extras.cast.isEmpty || !extras.crew.isEmpty { castRow(extras) }
                     else if let meta, !meta.cast.isEmpty || !meta.directors.isEmpty { people(meta) }
                     if let meta, m.isSeries, !meta.videos.isEmpty { episodes(meta) }
@@ -240,6 +243,7 @@ struct DetailView: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(x.crew + x.cast) { person in
+                        Button { if store.feature(.personPage) { model.push(.person(person)) } } label: {
                         VStack(spacing: 6) {
                             ZStack {
                                 Circle().fill(p.card)
@@ -253,6 +257,8 @@ struct DetailView: View {
                         }
                         .frame(width: 84)
                         .accessibilityElement(children: .combine)
+                        }
+                        .buttonStyle(PressStyle())
                     }
                 }
             }
