@@ -117,6 +117,11 @@ enum Route: Hashable {
     case services
     case downloads
     case profile
+    case studio(TmdbCompany)
+    case list(String)
+    case theme
+    case backup
+    case remote
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

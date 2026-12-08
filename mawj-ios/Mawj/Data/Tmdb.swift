@@ -12,9 +12,18 @@ struct TmdbExtras: Hashable {
     var crew: [TmdbPerson]
     var trailerKey: String?
     var similar: [TmdbTitle]
-    var studios: [String]
-    var networks: [String]
+    var studios: [TmdbCompany]
+    var networks: [TmdbCompany]
     var certification: String?
+}
+
+/// A studio (production company) or a TV network; its page lists its titles.
+struct TmdbCompany: Identifiable, Hashable, Codable {
+    let id: Int
+    let name: String
+    let logo: String?
+    /// "network" or "company".
+    let kind: String
 }
 
 struct TmdbPerson: Identifiable, Hashable {
@@ -112,8 +121,8 @@ enum Tmdb {
             runtime: o.int("runtime") ?? o.strList("episode_run_time")?.first.flatMap { Int($0) },
             tagline: o.str("tagline"),
             cast: cast, crew: creators + crew, trailerKey: trailer?.str("key"), similar: similar,
-            studios: o.arr("production_companies").compactMap { $0.str("name") }.prefix(3).map { $0 },
-            networks: o.arr("networks").compactMap { $0.str("name") },
+            studios: o.arr("production_companies").prefix(4).compactMap { company($0, kind: "company") },
+            networks: o.arr("networks").compactMap { company($0, kind: "network") },
             certification: cert)
     }
 
@@ -147,5 +156,34 @@ enum Tmdb {
                              year: (r.str("release_date") ?? r.str("first_air_date")).map { String($0.prefix(4)) },
                              score: Double(r.str("vote_average") ?? ""))
         }
+    }
+
+    private static func company(_ o: JSON, kind: String) -> TmdbCompany? {
+        guard let id = o.int("id"), let name = o.str("name") else { return nil }
+        return TmdbCompany(id: id, name: name, logo: image(o.str("logo_path"), size: "w185"), kind: kind)
+    }
+
+    private static func title(_ r: JSON, kind: String) -> TmdbTitle? {
+        guard let rid = r.int("id") else { return nil }
+        return TmdbTitle(id: rid, mediaType: r.str("media_type") ?? kind, name: r.str("title") ?? r.str("name") ?? "",
+                         poster: image(r.str("poster_path")), backdrop: image(r.str("backdrop_path"), size: "w780"),
+                         year: (r.str("release_date") ?? r.str("first_air_date")).map { String($0.prefix(4)) },
+                         score: Double(r.str("vote_average") ?? ""))
+    }
+
+    /// The titles of a network (series) or a studio (films and series), most popular first.
+    static func discover(_ c: TmdbCompany, mediaType: String, page: Int) async -> [TmdbTitle] {
+        guard available else { return [] }
+        let filter = c.kind == "network" ? "with_networks=\(c.id)" : "with_companies=\(c.id)"
+        guard let o = await get("/discover/\(mediaType)", "\(filter)&sort_by=popularity.desc&page=\(page)") else { return [] }
+        return o.arr("results").compactMap { title($0, kind: mediaType) }
+    }
+
+    /// Names suggested while typing in the search box (films and series only).
+    static func suggest(_ query: String) async -> [TmdbTitle] {
+        guard available else { return [] }
+        let q = Http.enc(query)
+        guard let o = await get("/search/multi", "query=\(q)&include_adult=false", ttl: 600) else { return [] }
+        return o.arr("results").filter { ["movie", "tv"].contains($0.str("media_type") ?? "") }.prefix(8).compactMap { title($0, kind: "movie") }
     }
 }

@@ -9,6 +9,7 @@ struct SearchView: View {
     @State private var searching = false
     @State private var recent: [String] = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? []
     @FocusState private var focused: Bool
+    @State private var suggestions: [TmdbTitle] = []
 
     var body: some View {
         ScrollView {
@@ -34,9 +35,36 @@ struct SearchView: View {
                 .mawjGlass(radius: 18)
                 .padding(.horizontal, 16)
 
+                if store.feature(.searchSuggestions) && !suggestions.isEmpty && focused {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(suggestions) { t in
+                            Button { query = t.name; remember(); focused = false } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: t.mediaType == "tv" ? "tv" : "film").font(.system(size: 13)).foregroundStyle(p.accent).frame(width: 22)
+                                    Text(t.name).font(MawjFont.body(15)).foregroundStyle(p.ink).lineLimit(1)
+                                    if let y = t.year { Text(y).font(MawjFont.body(12)).foregroundStyle(p.muted) }
+                                    Spacer()
+                                    Image(systemName: "arrow.up.left").font(.system(size: 12)).foregroundStyle(p.muted)
+                                }
+                                .frame(minHeight: 46)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            if t.id != suggestions.last?.id { Divider().overlay(p.line) }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .mawjGlass(radius: 18)
+                    .padding(.horizontal, 16)
+                }
                 if query.isEmpty && !recent.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        SectionTitle(text: "عمليات بحث سابقة")
+                        HStack {
+                            SectionTitle(text: "عمليات بحث سابقة")
+                            Spacer()
+                            Button("مسح") { recent = []; UserDefaults.standard.removeObject(forKey: "recentSearches") }
+                                .font(MawjFont.body(13)).foregroundStyle(p.muted).frame(minHeight: 44)
+                        }
                         FlowChips(items: recent) { query = $0 }
                     }
                     .padding(.horizontal, 20)
@@ -57,6 +85,16 @@ struct SearchView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .toolbar(.hidden, for: .navigationBar)
+        .task(id: query) {
+            guard store.feature(.searchSuggestions), Tmdb.available else { suggestions = []; return }
+            let q = query.trimmingCharacters(in: .whitespaces)
+            guard q.count >= 2 else { suggestions = []; return }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            let got = await Tmdb.suggest(q)
+            guard !Task.isCancelled else { return }
+            suggestions = got.filter { $0.name.caseInsensitiveCompare(q) != .orderedSame }
+        }
         .task(id: query) {
             let q = query
             guard q.trimmingCharacters(in: .whitespaces).count >= 2 else { results = []; return }
@@ -113,6 +151,7 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 24) {
                 Text("المكتبة").font(MawjFont.title(32)).foregroundStyle(p.ink).padding(.horizontal, 20)
                 if !store.progress.isEmpty { ContinueRow() }
+                if store.feature(.userLists) { UserListsSection() }
                 VStack(alignment: .leading, spacing: 12) {
                     SectionTitle(text: "قائمتي").padding(.horizontal, 20)
                     if store.library.isEmpty {

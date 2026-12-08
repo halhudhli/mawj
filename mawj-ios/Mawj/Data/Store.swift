@@ -8,6 +8,7 @@ enum Feature: String, CaseIterable, Identifiable {
     case haptics, rememberSource, bestSource, autoNext, resumePrompt, hardwareDecode
     case arabicSubtitlesFirst, crashReader, continueWatching, syncAccount
     case skipIntro, stallGuard, topTen, becauseWatched, tmdbExtras, trakt
+    case studioPages, searchSuggestions, userLists, themeStudio, remote
 
     var id: String { rawValue }
 
@@ -35,6 +36,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .becauseWatched: "لأنه تمت مشاهدة…"
         case .tmdbExtras: "تفاصيل TMDB"
         case .trakt: "تسجيل المشاهدة في Trakt"
+        case .studioPages: "صفحات الشبكات والاستوديوهات"
+        case .searchSuggestions: "اقتراحات البحث"
+        case .userLists: "القوائم الخاصة"
+        case .themeStudio: "استوديو الألوان"
+        case .remote: "التحكم عن بعد"
         }
     }
 
@@ -62,6 +68,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .becauseWatched: "اقتراحات مبنية على آخر عمل شوهد."
         case .tmdbExtras: "صور الممثلين والتقييم والإعلان والأعمال المشابهة."
         case .trakt: "يُسجَّل ما يُشاهد في حساب Trakt عند ربطه."
+        case .studioPages: "يفتح اسم الشبكة أو الاستوديو صفحة بأعماله."
+        case .searchSuggestions: "تظهر أسماء مقترحة أثناء الكتابة في البحث."
+        case .userLists: "قوائم بأسماء مختارة في المكتبة، يُضاف إليها من صفحة العمل."
+        case .themeStudio: "لون مميز مختار يحل محل لون العالم."
+        case .remote: "التحكم بموج على الشاشة أو التابلت، وإرسال المصدر إليها."
         }
     }
 
@@ -78,7 +89,9 @@ enum Feature: String, CaseIterable, Identifiable {
         switch self {
         case .mawjWorlds, .worldVideo, .worldStill, .themeByTime, .animatedIcons, .glass, .haptics: .look
         case .rememberSource, .bestSource, .autoNext, .resumePrompt, .hardwareDecode, .arabicSubtitlesFirst, .skipIntro, .stallGuard: .playback
-        case .crashReader, .continueWatching, .syncAccount, .topTen, .becauseWatched, .tmdbExtras, .trakt: .other
+        case .themeStudio: .look
+        case .crashReader, .continueWatching, .syncAccount, .topTen, .becauseWatched, .tmdbExtras, .trakt,
+             .studioPages, .searchSuggestions, .userLists, .remote: .other
         }
     }
 }
@@ -126,6 +139,10 @@ final class Store {
     /// «وضع الأطفال» with a daily limit in minutes.
     var kidsMode: Bool = UserDefaults.standard.bool(forKey: "kidsMode") { didSet { d.set(kidsMode, forKey: "kidsMode") } }
     var kidsLimit: Int = (UserDefaults.standard.object(forKey: "kidsLimit") as? Int) ?? 90 { didSet { d.set(kidsLimit, forKey: "kidsLimit") } }
+    /// «استوديو الألوان»: an accent (0xRRGGBB) that replaces the world's; 0 keeps the world's own.
+    var customAccent: Int = UserDefaults.standard.integer(forKey: "customAccent") { didSet { d.set(customAccent, forKey: "customAccent") } }
+    /// «القوائم الخاصة».
+    var lists: [UserList] = [] { didSet { if let data = try? JSONEncoder().encode(lists) { d.set(data, forKey: "userLists") } } }
     private(set) var watchedToday: Int = 0
 
     var watchedCount: Int { watched.count }
@@ -158,6 +175,58 @@ final class Store {
             library = list
         }
         disabledAddons = Set(d.stringArray(forKey: "addonsOff") ?? [])
+        if let data = d.data(forKey: "userLists"), let l = try? JSONDecoder().decode([UserList].self, from: data) { lists = l }
+    }
+
+    // MARK: user lists
+
+    @discardableResult
+    func createList(_ name: String) -> UserList? {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return nil }
+        let l = UserList(id: UUID().uuidString, name: n, items: [])
+        lists.append(l)
+        return l
+    }
+
+    func renameList(_ id: String, _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, let i = lists.firstIndex(where: { $0.id == id }) else { return }
+        lists[i].name = n
+    }
+
+    func deleteList(_ id: String) { lists.removeAll { $0.id == id } }
+
+    func list(_ id: String, contains metaId: String) -> Bool { lists.first { $0.id == id }?.items.contains { $0.id == metaId } ?? false }
+
+    func toggle(_ m: MetaPreview, inList id: String) {
+        guard let i = lists.firstIndex(where: { $0.id == id }) else { return }
+        if lists[i].items.contains(where: { $0.id == m.id }) { lists[i].items.removeAll { $0.id == m.id } } else { lists[i].items.insert(m, at: 0) }
+    }
+
+    // MARK: backup
+
+    /// The keys a backup carries (settings, library, lists, positions). Keys and sign-ins stay out.
+    static let backupKeys = ["addons", "addonsOff", "features", "world", "layout", "subLang", "audioLang", "subSize",
+                             "library", "progress", "watched", "recentSearches", "userLists", "customAccent", "kidsLimit"]
+
+    /// Re-reads everything after a backup is restored.
+    func reloadFromDefaults() {
+        addonUrls = (d.stringArray(forKey: "addons")).flatMap { $0.isEmpty ? nil : $0 } ?? Store.defaultAddons
+        world = MawjWorld(rawValue: d.string(forKey: "world") ?? "") ?? .sea
+        layout = LayoutMode(rawValue: d.string(forKey: "layout") ?? "") ?? .auto
+        preferredSubtitle = d.string(forKey: "subLang") ?? "ar"
+        preferredAudio = d.string(forKey: "audioLang") ?? ""
+        subtitleSize = d.object(forKey: "subSize") as? Double ?? 1.0
+        features = (d.dictionary(forKey: "features") as? [String: Bool]) ?? [:]
+        watched = Set(d.stringArray(forKey: "watched") ?? [])
+        progress = d.data(forKey: "progress").flatMap { try? JSONDecoder().decode([Progress].self, from: $0) } ?? []
+        library = d.data(forKey: "library").flatMap { try? JSONDecoder().decode([MetaPreview].self, from: $0) } ?? []
+        disabledAddons = Set(d.stringArray(forKey: "addonsOff") ?? [])
+        lists = d.data(forKey: "userLists").flatMap { try? JSONDecoder().decode([UserList].self, from: $0) } ?? []
+        customAccent = d.integer(forKey: "customAccent")
+        kidsLimit = (d.object(forKey: "kidsLimit") as? Int) ?? 90
+        catalogVersion += 1
     }
 
     // MARK: library
@@ -303,4 +372,11 @@ final class Store {
         if watched.contains(videoId) { watched.remove(videoId) } else { watched.insert(videoId) }
         d.set(Array(watched), forKey: "watched")
     }
+}
+
+/// A list made by hand («القوائم الخاصة»).
+struct UserList: Codable, Identifiable, Hashable {
+    let id: String
+    var name: String
+    var items: [MetaPreview]
 }

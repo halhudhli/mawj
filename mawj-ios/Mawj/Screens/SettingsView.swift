@@ -30,7 +30,14 @@ struct SettingsView: View {
 
                 VStack(spacing: 10) {
                     hall("الإضافات", motion: "puzzle-plug", detail: "\(store.addonUrls.count) إضافة") { model.push(.addons) }
-                    hall("الخدمات", motion: "link-connect", detail: "Trakt وReal-Debrid") { model.push(.services) }
+                    hall("الخدمات", motion: "link-connect", detail: "Trakt وReal-Debrid وTorBox") { model.push(.services) }
+                    if store.feature(.remote) {
+                        hall("التحكم عن بعد", motion: "tv-channel", detail: MawjRemote.shared.paired?.name ?? "موج على التلفاز أو التابلت") { model.push(.remote) }
+                    }
+                    if store.feature(.themeStudio) {
+                        hall("استوديو الألوان", motion: "sparkles-spark", detail: store.customAccent > 0 ? "لون مخصص" : "لون العالم") { model.push(.theme) }
+                    }
+                    hall("النسخة الاحتياطية", motion: "download-absorb", detail: "حفظ الإعدادات والمكتبة في ملف واستعادتها") { model.push(.backup) }
                     hall("التحميلات", motion: "download-absorb", detail: "الحلقات والأفلام المحفوظة على الجهاز") { model.push(.downloads) }
                     hall("ميزات موج", motion: "sparkles-spark", detail: "تشغيل كل ميزة وإيقافها") { model.push(.features) }
                     hall("متقدم", motion: "sliders-move", detail: "قارئ الأعطال ومعلومات النسخة") { model.push(.advanced) }

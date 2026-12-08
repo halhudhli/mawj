@@ -14,6 +14,8 @@ struct DetailView: View {
     @State private var expanded = false
     @State private var extras: TmdbExtras?
     @State private var opening: Int?
+    @State private var creatingList = false
+    @State private var newListName = ""
     @Environment(\.openURL) private var openURL
 
     private var m: MetaPreview { meta?.preview ?? preview }
@@ -35,8 +37,7 @@ struct DetailView: View {
                     if let meta, m.isSeries, !meta.videos.isEmpty { episodes(meta) }
                     if let extras, !extras.similar.isEmpty { similarRow(extras.similar) }
                     if let extras, !extras.studios.isEmpty || !extras.networks.isEmpty {
-                        Text((extras.networks + extras.studios).joined(separator: " · "))
-                            .font(MawjFont.body(12)).foregroundStyle(p.muted)
+                        CompanyChips(companies: extras.networks + extras.studios)
                     }
                     if failed && meta == nil {
                         ErrorState(message: "تعذّر جلب تفاصيل العمل.") { Task { await load() } }
@@ -58,6 +59,22 @@ struct DetailView: View {
                 }
                 .accessibilityLabel(store.inLibrary(m.id) ? "إزالة من قائمتي" : "حفظ في قائمتي")
             }
+            if store.feature(.userLists) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        AddToListMenu(meta: m, creating: $creatingList)
+                    } label: { Image(systemName: "text.badge.plus") }
+                    .accessibilityLabel("إضافة إلى قائمة")
+                }
+            }
+        }
+        .alert("قائمة جديدة", isPresented: $creatingList) {
+            TextField("اسم القائمة", text: $newListName)
+            Button("إنشاء وإضافة") {
+                if let l = store.createList(newListName) { store.toggle(m, inList: l.id) }
+                newListName = ""
+            }
+            Button("إلغاء", role: .cancel) { newListName = "" }
         }
         .task { await load() }
         .task(id: preview.id) { extras = await Tmdb.extras(imdb: preview.id, type: preview.type) }

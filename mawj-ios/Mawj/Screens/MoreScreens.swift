@@ -13,6 +13,9 @@ struct ServicesView: View {
     @State private var rdKey = ""
     @State private var rdUser: String?
     @State private var rdChecking = false
+    @State private var tbKey = ""
+    @State private var tbPlan: Int?
+    @State private var tbChecking = false
 
     var body: some View {
         ScrollView {
@@ -79,6 +82,33 @@ struct ServicesView: View {
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).mawjGlass()
                 .task { if RealDebrid.configured { rdUser = await RealDebrid.check() } }
+
+                SectionTitle(text: "TorBox")
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("بديل لـReal-Debrid، أو احتياط له: إذا لم يكن المصدر جاهزاً في Real-Debrid يُجرَّب في TorBox.")
+                        .font(MawjFont.body(13)).foregroundStyle(p.muted)
+                    if TorBox.configured {
+                        Label(tbPlan.map { $0 > 0 ? "مربوط · اشتراك مدفوع" : "مربوط · الخطة المجانية" } ?? "المفتاح محفوظ", systemImage: "checkmark.seal.fill")
+                            .font(MawjFont.body(15)).foregroundStyle(p.accent)
+                        Button("إزالة المفتاح", role: .destructive) { TorBox.setKey(nil); tbPlan = nil; tbKey = "" }
+                            .font(MawjFont.body(14)).frame(minHeight: 44).padding(.horizontal, 16).mawjGlassCapsule()
+                    } else {
+                        SecureField("مفتاح API من torbox.app/settings", text: $tbKey)
+                            .font(MawjFont.body(14)).padding(.horizontal, 14).frame(minHeight: 48).mawjGlass(radius: 14)
+                        GoldButton(title: tbChecking ? "يجري التحقق…" : "حفظ المفتاح", symbol: "key.fill") {
+                            tbChecking = true
+                            TorBox.setKey(tbKey)
+                            Task {
+                                tbPlan = await TorBox.check()
+                                tbChecking = false
+                                if tbPlan == nil { TorBox.setKey(nil); model.show("المفتاح غير صحيح.") } else { model.show("تم ربط TorBox.") }
+                            }
+                        }
+                        .disabled(tbKey.count < 20)
+                    }
+                }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading).mawjGlass()
+                .task { if TorBox.configured { tbPlan = await TorBox.check() } }
             }
             .padding(20)
         }

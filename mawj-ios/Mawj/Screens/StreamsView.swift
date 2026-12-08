@@ -14,7 +14,8 @@ struct StreamsView: View {
     @State private var failed: Set<String> = []
     @State private var filter: String? = nil
     @State private var resolving: String?
-    private let debrid = RealDebrid.configured
+    private let debrid = Debrid.configured
+    @State private var remote = MawjRemote.shared
 
     private var all: [Stream] {
         order.flatMap { groups[$0] ?? [] }
@@ -46,8 +47,8 @@ struct StreamsView: View {
                         }
                         .buttonStyle(PressStyle())
                     }
-                    if !RealDebrid.configured && groups.values.contains(where: { $0.contains(where: \.isTorrent) }) {
-                        Text("بعض المصادر تورنت وتحتاج ربط Real-Debrid من الإعدادات ← الخدمات.")
+                    if !Debrid.configured && groups.values.contains(where: { $0.contains(where: \.isTorrent) }) {
+                        Text("بعض المصادر تورنت وتحتاج ربط Real-Debrid أو TorBox من الإعدادات ← الخدمات.")
                             .font(MawjFont.body(12)).foregroundStyle(p.muted)
                     }
                     if order.count > 1 { addonFilter }
@@ -67,6 +68,9 @@ struct StreamsView: View {
                                     }
                                 }
                                 Button("نسخ الرابط", systemImage: "doc.on.doc") { UIPasteboard.general.string = s.url }
+                                if store.feature(.remote) && remote.paired != nil && !s.isTorrent {
+                                    Button("تشغيل على الشاشة", systemImage: "tv") { sendToScreen(s) }
+                                }
                             }
                             .riseIn(delay: min(0.25, Double(i) * 0.02))
                     }
@@ -124,7 +128,7 @@ struct StreamsView: View {
             HStack(spacing: 6) {
                 if resolving == s.id { ProgressView().tint(p.accent).controlSize(.small) }
                 if best { Chip(text: "✦ الأفضل", strong: true) }
-                if s.isTorrent { Chip(text: "RD") }
+                if s.isTorrent { Chip(text: Debrid.label) }
                 if let q = s.qualityLabel { Chip(text: q, strong: !best && s.quality >= 2160) }
                 if let h = s.hdrLabel { Chip(text: h) }
                 if s.cached { Chip(text: "⚡ فوري") }
@@ -176,7 +180,7 @@ struct StreamsView: View {
             guard resolving == nil else { return }
             resolving = s.id
             Task {
-                let r = await RealDebrid.resolve(magnet: s.url, fileIdx: s.fileIdx)
+                let r = await Debrid.resolve(magnet: s.url, fileIdx: s.fileIdx)
                 resolving = nil
                 switch r {
                 case .success(let direct):
@@ -185,14 +189,24 @@ struct StreamsView: View {
                                dolbyVision: s.dolbyVision, sizeLabel: s.sizeLabel, sizeBytes: s.sizeBytes, bingeGroup: s.bingeGroup, source: s.source,
                                codec: s.codec, tenBit: s.tenBit, hdrLabel: s.hdrLabel, audio: s.audio, cached: true, seeders: s.seeders, file: s.file)
                     startPlaying(d)
-                case .failure(.notReady): model.show("هذا المصدر غير جاهز في Real-Debrid بعد.")
-                case .failure(.noKey): model.show("يلزم ربط Real-Debrid من الإعدادات ← الخدمات.")
-                case .failure: model.show("تعذّر تجهيز المصدر من Real-Debrid.")
+                case .failure(.notReady): model.show("هذا المصدر غير جاهز في \(Debrid.name) بعد.")
+                case .failure(.noKey): model.show("يلزم ربط خدمة من الإعدادات ← الخدمات.")
+                case .failure: model.show("تعذّر تجهيز المصدر من \(Debrid.name).")
                 }
             }
             return
         }
         startPlaying(s)
+    }
+
+    /// «تشغيل على الشاشة»: the stream goes to the paired TV or tablet, from the saved position.
+    private func sendToScreen(_ s: Stream) {
+        Task {
+            let ok = await remote.play(meta: pick.meta, episode: pick.episode, videoId: pick.videoId, stream: s,
+                                       positionMs: store.position(for: pick.videoId))
+            model.show(ok ? "أُرسل إلى \(remote.paired?.name ?? "الشاشة")." : "تعذّر الوصول إلى الشاشة.")
+            if ok { dismiss() }
+        }
     }
 
     private func startPlaying(_ s: Stream) {

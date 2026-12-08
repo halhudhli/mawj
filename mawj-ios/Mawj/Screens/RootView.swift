@@ -18,7 +18,8 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
-        let palette = currentWorld(store).palette
+        let world = currentWorld(store).palette
+        let palette = store.feature(.themeStudio) ? world.withAccent(store.customAccent) : world
         ZStack {
             MawjBackground()
             if padLayout {
@@ -100,6 +101,11 @@ struct RootView: View {
         case .services: ServicesView()
         case .downloads: DownloadsView()
         case .profile: ProfileView()
+        case .studio(let c): StudioView(company: c)
+        case .list(let id): UserListView(id: id)
+        case .theme: ThemeStudioView()
+        case .backup: BackupView()
+        case .remote: RemoteView()
         }
     }
 }

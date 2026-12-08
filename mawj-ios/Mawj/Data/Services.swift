@@ -146,3 +146,90 @@ extension Http {
         return (code, data.isEmpty ? nil : try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))
     }
 }
+
+/// TorBox: like Real-Debrid, turns a torrent into a direct link when the service already has it.
+enum TorBox {
+    static var key: String? { Keychain.get("tb.key").flatMap { $0.isEmpty ? nil : $0 } }
+    static var configured: Bool { key != nil }
+    private static let base = "https://api.torbox.app/v1/api"
+
+    static func setKey(_ k: String?) { Keychain.set(k?.trimmingCharacters(in: .whitespacesAndNewlines), for: "tb.key") }
+
+    /// Checks the key; returns the plan number (0 = free) or nil when the key is refused.
+    static func check() async -> Int? {
+        guard let key else { return nil }
+        let (code, body) = await Http.send("\(base)/user/me", method: "GET", headers: ["Authorization": "Bearer \(key)"])
+        guard code == 200, let o = body as? JSON, o["success"] as? Bool == true else { return nil }
+        return o.obj("data")?.int("plan") ?? 0
+    }
+
+    static func hash(of magnet: String) -> String? {
+        guard let r = magnet.range(of: "btih:") else { return nil }
+        return String(magnet[r.upperBound...].prefix { $0.isLetter || $0.isNumber }).lowercased()
+    }
+
+    static func resolve(magnet: String, fileIdx: Int?) async -> Result<String, RealDebrid.Failure> {
+        guard let key else { return .failure(.noKey) }
+        let auth = ["Authorization": "Bearer \(key)"]
+        if let h = hash(of: magnet) {
+            let (cc, cb) = await Http.send("\(base)/torrents/checkcached?hash=\(h)&format=list", method: "GET", headers: auth)
+            let cached = cc == 200 && !(((cb as? JSON)?["data"] as? [Any]) ?? []).isEmpty
+            if !cached { return .failure(.notReady) }
+        }
+        let (c1, b1) = await Http.sendMultipart("\(base)/torrents/createtorrent", headers: auth, fields: ["magnet": magnet])
+        guard (200..<300).contains(c1), let id = (b1 as? JSON)?.obj("data")?.int("torrent_id") else { return .failure(.failed) }
+        for _ in 0..<8 {
+            let (c2, b2) = await Http.send("\(base)/torrents/mylist?id=\(id)&bypass_cache=true", method: "GET", headers: auth)
+            guard c2 == 200, let info = (b2 as? JSON)?.obj("data") else { return .failure(.failed) }
+            let files = info.arr("files")
+            if info["download_finished"] as? Bool == true || info["download_present"] as? Bool == true, !files.isEmpty {
+                let videos = files.filter { f in ["mkv", "mp4", "avi", "m4v", "mov", "ts"].contains(((f.str("name") ?? "") as NSString).pathExtension.lowercased()) }
+                let chosen = fileIdx.flatMap { $0 < files.count ? files[$0] : nil }
+                    ?? videos.max { $0.int64("size") < $1.int64("size") } ?? files[0]
+                guard let fid = chosen.int("id") else { return .failure(.failed) }
+                let (c3, b3) = await Http.send("\(base)/torrents/requestdl?token=\(key)&torrent_id=\(id)&file_id=\(fid)", method: "GET")
+                if c3 == 200, let url = (b3 as? JSON)?.str("data") { return .success(url) }
+                return .failure(.failed)
+            }
+            try? await Task.sleep(for: .milliseconds(900))
+        }
+        return .failure(.notReady)
+    }
+}
+
+extension Http {
+    /// A multipart/form-data POST (TorBox).
+    static func sendMultipart(_ url: String, headers: [String: String] = [:], fields: [String: String]) async -> (Int, Any?) {
+        guard let u = URL(string: url) else { return (0, nil) }
+        let boundary = "mawj-\(UUID().uuidString)"
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        headers.forEach { req.setValue($0.value, forHTTPHeaderField: $0.key) }
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        var body = ""
+        for (k, v) in fields { body += "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n" }
+        body += "--\(boundary)--\r\n"
+        req.httpBody = body.data(using: .utf8)
+        guard let result = try? await session.data(for: req) else { return (0, nil) }
+        let (data, resp) = result
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        return (code, data.isEmpty ? nil : try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))
+    }
+}
+
+/// The debrid service in use: Real-Debrid first, TorBox otherwise.
+enum Debrid {
+    static var configured: Bool { RealDebrid.configured || TorBox.configured }
+    static var label: String { RealDebrid.configured ? "RD" : "TB" }
+    static var name: String { RealDebrid.configured ? "Real-Debrid" : "TorBox" }
+
+    static func resolve(magnet: String, fileIdx: Int?) async -> Result<String, RealDebrid.Failure> {
+        if RealDebrid.configured {
+            let r = await RealDebrid.resolve(magnet: magnet, fileIdx: fileIdx)
+            if case .success = r { return r }
+            if TorBox.configured, case .failure(.notReady) = r { return await TorBox.resolve(magnet: magnet, fileIdx: fileIdx) }
+            return r
+        }
+        return await TorBox.resolve(magnet: magnet, fileIdx: fileIdx)
+    }
+}
