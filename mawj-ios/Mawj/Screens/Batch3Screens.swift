@@ -15,6 +15,8 @@ struct StudioView: View {
     @State private var loading = false
     @State private var finished = false
     @State private var opening: Int?
+    @State private var decade: Int?
+    @Environment(Store.self) private var store
 
     init(company: TmdbCompany) {
         self.company = company
@@ -24,6 +26,9 @@ struct StudioView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if store.feature(.companyHall) {
+                    CompanyHallHeader(company: company, items: items, decade: $decade)
+                } else {
                 HStack(spacing: 14) {
                     if let logo = company.logo {
                         RemoteImage(url: logo, contentMode: .fit)
@@ -36,6 +41,7 @@ struct StudioView: View {
                         Text(company.kind == "network" ? "شبكة" : "استوديو").font(MawjFont.body(13)).foregroundStyle(p.muted)
                     }
                 }
+                }
                 if company.kind != "network" {
                     Picker("النوع", selection: $kind) {
                         Text("أفلام").tag("movie")
@@ -47,7 +53,7 @@ struct StudioView: View {
                     EmptyState(symbol: "film.stack", title: "لا توجد أعمال", detail: "لم تُرجع TMDB أعمالاً لهذا الاسم.")
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 14)], spacing: 18) {
-                    ForEach(items) { t in
+                    ForEach(items.filter { t in decade.map { d in (t.year.flatMap(Int.init) ?? 0) / 10 * 10 == d } ?? true }) { t in
                         Button { Task { await open(t) } } label: {
                             ZStack {
                                 PosterCard(meta: MetaPreview(id: "tmdb:\(t.id)", type: t.mediaType == "tv" ? "series" : "movie",

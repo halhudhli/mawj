@@ -69,7 +69,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Person page (photo, known for, filters, films / series apart) | PersonView | done (batch 2) |
 | Actor extras: progress, start here, marathon, photos, voice roles | PersonView | done (batch 2) — progress matches by title name |
 | Actor extras: best collaborators, compare, six degrees, still quiz, world map, facts (Gemini), birthday | ActorExtras (batch 9) | done — six degrees searches up to two steps; birthday is a yearly local notification |
-| Company page («قاعة العرض» hall) | StudioPage (titles grid) | partial |
+| Company page («قاعة العرض» hall) | CompanyHallHeader: screen, curtains, decades film strip (batch 11) | done |
 
 ## Streams
 
@@ -94,7 +94,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Episode quiz, who in scene | «أدوات موج» tiles → Gemini | done (batch 3) | |
 | Subtitle translate (Gemini), companion voice | «ترجمة للعربي» tile (kept in Caches), mic + read aloud in رفيق موج (batch 7) | done | iOS: SFSpeechRecognizer (ar-SA) and AVSpeechSynthesizer |
 | Audio FX, colors, A-B, screenshot, bookmarks, sleep, stall guard, skip intro | done | done | |
-| Picture pack (MEMC / Anime4K / deband), sound pack | — | missing | mpv filters on iOS where Metal allows |
+| Picture pack (MEMC / Anime4K / deband), sound pack | smooth motion (interpolation + display-resample), deband, loudness match, per-headset audio delay (batch 11) | partial | Anime4K needs its GLSL shader files bundled (not done); headphone surround not built |
 | Film reel while scrubbing | — | missing | |
 | GIF clip, scene wallpaper, share scene | player tiles (batch 10) | done | GIF and the still go to Photos (iOS has no wallpaper API) |
 | Ambient glow | edge glow from the scene's average colour every 4 s (batch 10) | done | |
@@ -123,7 +123,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Watch together | WatchTogetherView (batch 9) | done | profiles' lists read from the account |
 | Guess game, choice wheel | GuessGameView, PickWheelView | done (batch 5) | |
 | Anime season calendar (AniList) | AnimeSeasonView (batch 9) | done | |
-| YouTube hall (with ad block) | — | missing | iOS: WKWebView with content rules |
+| YouTube hall (with ad block) | YouTubeHallView (batch 11) | done | iOS: WKWebView, WKContentRuleList blocking ad hosts, ad cards hidden, playing ads skipped |
 
 ## Settings
 

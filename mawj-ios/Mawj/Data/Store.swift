@@ -30,6 +30,8 @@ enum Feature: String, CaseIterable, Identifiable {
     case actorCompare, actorSixDegrees, actorStillQuiz, actorWorldMap, actorFacts, actorBirthday, tasteBento, animeSeason, watchTogether
     // Tablet parity, batch 10
     case shareScene, quotes, gifClip, sceneWallpaper, uiSounds, ambientSea, posterRotate, animatedCatalog, screensaver, ambientGlow
+    // Tablet parity, batch 11
+    case picturePack, soundPack, youtube, youtubeAdBlock, companyHall
 
     var id: String { rawValue }
 
@@ -154,6 +156,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .animatedCatalog: "الكتالوج المتحرك"
         case .screensaver: "شاشة التوقف"
         case .ambientGlow: "إضاءة حول الفيديو"
+        case .picturePack: "تحسين الصورة في المشغّل"
+        case .soundPack: "تحسين الصوت في المشغّل"
+        case .youtube: "يوتيوب"
+        case .youtubeAdBlock: "حجب إعلانات يوتيوب"
+        case .companyHall: "قاعة العرض لصفحة الشركة"
         }
     }
 
@@ -278,6 +285,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .animatedCatalog: "بطاقات المنصات والشبكات تعبرها لمعة خفيفة."
         case .screensaver: "بعد ثلاث دقائق دون استخدام: خلفيات الأعمال تتحرك ببطء مع الساعة، وأي لمسة تُعيد التطبيق."
         case .ambientGlow: "وهج خفيف على أطراف الشاشة بألوان المشهد."
+        case .picturePack: "في أدوات المشغّل: نعومة الحركة (مطابقة سرعة الشاشة)، وإزالة التكتل."
+        case .soundPack: "في أدوات المشغّل: توحيد مستوى الصوت بين المصادر، وتعويض تأخير السماعات اللاسلكية لكل سماعة."
+        case .youtube: "قاعة في «حسابي» تفتح يوتيوب داخل التطبيق."
+        case .youtubeAdBlock: "في صفحة يوتيوب داخل موج: تُحجب طلبات الإعلانات وتُخفى بطاقاتها."
+        case .companyHall: "صفحة شركة الإنتاج كقاعة سينما: شاشة وستائر وشريط فيلم للعصور والأعمال الأيقونية."
         }
     }
 
@@ -326,6 +338,9 @@ enum Feature: String, CaseIterable, Identifiable {
         case .actorCompare, .actorSixDegrees, .actorStillQuiz, .actorWorldMap, .actorFacts, .actorBirthday, .tasteBento, .animeSeason, .watchTogether: .discover
         case .shareScene, .quotes, .gifClip, .sceneWallpaper, .ambientGlow: .playback
         case .uiSounds, .ambientSea, .posterRotate, .animatedCatalog, .screensaver: .look
+        case .picturePack, .soundPack: .playback
+        case .youtube, .youtubeAdBlock: .discover
+        case .companyHall: .title
         }
     }
 }

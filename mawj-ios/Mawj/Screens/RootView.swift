@@ -208,6 +208,7 @@ struct RootView: View {
         case .tasteBento: TasteBentoView()
         case .animeSeason: AnimeSeasonView()
         case .watchTogether: WatchTogetherView()
+        case .youtube: YouTubeHallView()
         }
     }
 }

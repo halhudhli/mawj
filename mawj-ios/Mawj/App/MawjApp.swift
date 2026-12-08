@@ -186,6 +186,7 @@ enum Route: Hashable {
     case tasteBento
     case animeSeason
     case watchTogether
+    case youtube
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

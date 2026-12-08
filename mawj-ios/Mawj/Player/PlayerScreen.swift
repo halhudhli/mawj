@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import SwiftUI
 import UniformTypeIdentifiers
@@ -79,6 +80,7 @@ final class PlayerModel: PlayerSystemControlHandler {
         subtitleFont = UserDefaults.standard.string(forKey: "subFont") ?? "auto"
         applySubtitleFont()
         applySubtitleLook()
+        if store.feature(.soundPack) { applySavedAudioDelay() }
         load(request)
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -414,6 +416,47 @@ final class PlayerModel: PlayerSystemControlHandler {
         }
     }
 
+    // «تحسين الصورة» and «تحسين الصوت» (mpv on the GPU).
+    var smoothMotion = false
+    var deband = false
+    var loudnessMatch = false
+    var audioDelay: Double = 0
+
+    /// «نعومة الحركة»: frames blended to the screen's rate.
+    func setSmoothMotion(_ on: Bool) {
+        smoothMotion = on
+        vc.setStringProperty("video-sync", on ? "display-resample" : "audio")
+        vc.setStringProperty("interpolation", on ? "yes" : "no")
+        vc.setStringProperty("tscale", "oversample")
+    }
+
+    /// «إزالة التكتل»: smooths banding in dark gradients.
+    func setDeband(_ on: Bool) {
+        deband = on
+        vc.setStringProperty("deband", on ? "yes" : "no")
+    }
+
+    /// «توحيد مستوى الصوت»: one loudness across sources (when no dialogue or night mode is on).
+    func setLoudnessMatch(_ on: Bool) {
+        loudnessMatch = on
+        if audioFx == 0 { vc.setStringProperty("af", on ? "lavfi=[loudnorm=I=-16:TP=-1.5:LRA=11]" : "") }
+    }
+
+    /// The headphones or speaker in use now (their delay is kept per device).
+    static var outputName: String { AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName ?? "speaker" }
+
+    /// «تعويض تأخير السماعات»: kept for each Bluetooth headset or speaker.
+    func changeAudioDelay(_ delta: Double) {
+        audioDelay = ((audioDelay + delta) * 20).rounded() / 20
+        vc.setStringProperty("audio-delay", String(format: "%.2f", audioDelay))
+        UserDefaults.standard.set(audioDelay, forKey: "adelay:\(Self.outputName)")
+    }
+
+    func applySavedAudioDelay() {
+        audioDelay = UserDefaults.standard.double(forKey: "adelay:\(Self.outputName)")
+        if audioDelay != 0 { vc.setStringProperty("audio-delay", String(format: "%.2f", audioDelay)) }
+    }
+
     func setColor(_ key: String, _ value: Int) {
         let v = min(100, max(-100, value))
         colors[key] = v
@@ -514,7 +557,7 @@ struct PlayerScreen: View {
     @Environment(AppModel.self) private var app
 
     enum Panel: String, Identifiable {
-        case subtitles, audio, speed, more, chapters, fonts, sleep, colors, marks
+        case subtitles, audio, speed, more, chapters, fonts, sleep, colors, marks, audioDelay
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -527,6 +570,7 @@ struct PlayerScreen: View {
             case .sleep: "مؤقت النوم"
             case .colors: "ألوان الصورة"
             case .marks: "العلامات"
+            case .audioDelay: "تأخير السماعات"
             }
         }
     }
@@ -1046,6 +1090,7 @@ struct PlayerScreen: View {
                         case .sleep: sleepList
                         case .colors: colorList
                         case .marks: markList
+                        case .audioDelay: delayList
                         }
                     }
                 }
@@ -1176,6 +1221,14 @@ struct PlayerScreen: View {
         if store.feature(.pictureColors) {
             let changed = !model.colors.values.allSatisfy { $0 == 0 }
             picture.append(ToolTileItem(name: "ألوان الصورة", state: changed ? "معدّلة" : nil, symbol: "paintpalette", on: changed) { panel = .colors })
+        }
+        if store.feature(.picturePack) {
+            picture.append(ToolTileItem(name: "نعومة الحركة", state: model.smoothMotion ? "مفعّلة" : nil, symbol: "wind", on: model.smoothMotion) { model.setSmoothMotion(!model.smoothMotion) })
+            picture.append(ToolTileItem(name: "إزالة التكتل", state: model.deband ? "مفعّلة" : nil, symbol: "square.grid.3x3.square", on: model.deband) { model.setDeband(!model.deband) })
+        }
+        if store.feature(.soundPack) {
+            picture.append(ToolTileItem(name: "توحيد مستوى الصوت", state: model.loudnessMatch ? "مفعّل" : nil, symbol: "speaker.badge.exclamationmark", on: model.loudnessMatch) { model.setLoudnessMatch(!model.loudnessMatch) })
+            picture.append(ToolTileItem(name: "تأخير السماعات", state: String(format: "%+.2f ث", model.audioDelay), symbol: "headphones", on: model.audioDelay != 0) { panel = .audioDelay })
         }
         picture.append(ToolTileItem(name: "الأبعاد", state: model.zoomFill ? "تكبير" : "ملاءمة", symbol: "aspectratio", on: model.zoomFill) { model.toggleZoom() })
         var moment: [ToolTileItem] = []
@@ -1379,6 +1432,18 @@ struct PlayerScreen: View {
             }
         }
         option("الألوان الأصلية", selected: false) { model.resetColors() }
+    }
+
+    @ViewBuilder private var delayList: some View {
+        Text("للسماعات اللاسلكية: يُقدَّم الصوت أو يُؤخَّر حتى يطابق الصورة، ويُحفظ لكل سماعة (\(PlayerModel.outputName)).")
+            .font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.7))
+        HStack(spacing: 12) {
+            Button { model.changeAudioDelay(-0.05) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }
+            Text(String(format: "%+.2f ث", model.audioDelay)).font(MawjFont.body(16).weight(.bold)).foregroundStyle(.white).frame(maxWidth: .infinity)
+            Button { model.changeAudioDelay(0.05) } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
+        }
+        .foregroundStyle(.white)
+        option("إعادة الضبط", selected: model.audioDelay == 0) { model.changeAudioDelay(-model.audioDelay) }
     }
 
     @ViewBuilder private var markList: some View {
