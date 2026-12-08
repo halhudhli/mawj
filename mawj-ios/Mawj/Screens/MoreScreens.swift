@@ -247,6 +247,8 @@ struct ProfileView: View {
                     .padding(16).mawjGlass()
                 }
 
+                ProfileIdeas()
+
                 SectionTitle(text: "الخصوصية والعائلة")
                 VStack(spacing: 0) {
                     Toggle(isOn: $store.privateMode) {

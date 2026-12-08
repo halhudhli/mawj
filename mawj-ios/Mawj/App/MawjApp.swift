@@ -1,4 +1,5 @@
 import AVFoundation
+import BackgroundTasks
 import SwiftUI
 import UIKit
 
@@ -26,12 +27,14 @@ struct MawjApp: App {
                     CrashLog.shared.start(enabled: store.feature(.crashReader))
                     _ = Downloads.shared
                     await account.syncNow()
+                    await MawjAlerts.refresh(store)
                     if let v = await UpdateCheck.newer() { model.show("نسخة جديدة \(v) متوفرة في إصدار iphone-swift.") }
                 }
                 .onOpenURL { url in model.open(url, store: store) }
         }
         .onChange(of: phase) { _, now in
-            if now == .active { Task { await account.syncNow() } }
+            if now == .active { Task { await account.syncNow(); await MawjAlerts.refresh(store) } }
+            if now == .background, MawjAlerts.anyOn(store) { AppDelegate.scheduleRefresh() }
         }
     }
 }
@@ -46,7 +49,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        // The background refresh rebuilds the episode alerts while the app is closed.
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: MawjAlerts.refreshTask, using: nil) { task in
+            Task { @MainActor in
+                await MawjAlerts.refresh(Store())
+                AppDelegate.scheduleRefresh()
+                task.setTaskCompleted(success: true)
+            }
+        }
         return true
+    }
+
+    static func scheduleRefresh() {
+        let r = BGAppRefreshTaskRequest(identifier: MawjAlerts.refreshTask)
+        r.earliestBeginDate = Date().addingTimeInterval(6 * 3600)
+        try? BGTaskScheduler.shared.submit(r)
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
@@ -122,6 +139,11 @@ enum Route: Hashable {
     case theme
     case backup
     case remote
+    case pickWheel
+    case timeBudget
+    case tiers
+    case upcoming
+    case notifications
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

@@ -19,7 +19,9 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         let world = currentWorld(store).palette
-        let palette = store.feature(.themeStudio) ? world.withAccent(store.customAccent) : world
+        let custom = store.feature(.themeStudio) && store.customAccent > 0
+        let season = store.feature(.seasonalThemes) && !custom ? SeasonTheme.current() : nil
+        let palette = custom ? world.withAccent(store.customAccent) : (season.map { world.withAccent($0.hex) } ?? world)
         ZStack {
             MawjBackground()
             if padLayout {
@@ -106,6 +108,11 @@ struct RootView: View {
         case .theme: ThemeStudioView()
         case .backup: BackupView()
         case .remote: RemoteView()
+        case .pickWheel: PickWheelView()
+        case .timeBudget: TimeBudgetView()
+        case .tiers: TierListView()
+        case .upcoming: UpcomingView()
+        case .notifications: NotificationsView()
         }
     }
 }

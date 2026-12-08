@@ -39,6 +39,7 @@ struct DetailView: View {
                     if let extras, !extras.studios.isEmpty || !extras.networks.isEmpty {
                         CompanyChips(companies: extras.networks + extras.studios)
                     }
+                    TitleIdeas(meta: m, full: meta, extras: extras)
                     if failed && meta == nil {
                         ErrorState(message: "تعذّر جلب تفاصيل العمل.") { Task { await load() } }
                     }

@@ -150,6 +150,7 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 Text("المكتبة").font(MawjFont.title(32)).foregroundStyle(p.ink).padding(.horizontal, 20)
+                IdeasShortcuts()
                 if !store.progress.isEmpty { ContinueRow() }
                 if store.feature(.userLists) { UserListsSection() }
                 VStack(alignment: .leading, spacing: 12) {

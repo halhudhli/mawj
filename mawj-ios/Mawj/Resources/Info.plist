@@ -85,7 +85,16 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>fetch</string>
 	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.mawj.swift.refresh</string>
+	</array>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>يُضاف موعد الحلقة القادمة إلى التقويم عند طلب ذلك.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>تُحفظ لقطات الشاشة وصور الأعمال في الصور عند طلب ذلك.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

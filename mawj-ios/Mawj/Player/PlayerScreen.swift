@@ -30,6 +30,17 @@ final class PlayerModel: PlayerSystemControlHandler {
     var stalled = false
     var subtitleFont = "auto"
     var kidsStop = false
+    // «أفكار موج» in the player.
+    var abA: Double? = nil
+    var abB: Double? = nil
+    var sleepAt: Date? = nil
+    var sleepAtEnd = false
+    var sleepStop = false
+    var audioFx = 0
+    var colors: [String: Int] = ["brightness": 0, "contrast": 0, "saturation": 0, "gamma": 0]
+    var bookmarks: [Bookmark] = []
+    var askRating = false
+    @ObservationIgnored private var bookmarksFor = ""
     @ObservationIgnored private var loadingSince = Date()
     @ObservationIgnored private var scrobbling = false
     @ObservationIgnored private var dismissedSkips: Set<String> = []
@@ -122,6 +133,12 @@ final class PlayerModel: PlayerSystemControlHandler {
         // «منع تعليق الفيديو»: a source that keeps loading gets an offer to pick another.
         if loading && error.isEmpty { if Date().timeIntervalSince(loadingSince) > 20 { stalled = true } } else { loadingSince = Date(); if stalled && !loading { stalled = false } }
         updateSkip()
+        if bookmarksFor != request.videoId, let store { bookmarksFor = request.videoId; bookmarks = store.bookmarks(request.videoId); abA = nil; abB = nil }
+        if let at = sleepAt, Date() >= at {
+            sleepAt = nil
+            if playing { vc.pausePlayback(); playing = false; save(force: true) }
+            sleepStop = true
+        }
         if playing && !loading, let store {
             store.addWatchTime(0.25)
             if store.kidsTimeUp { vc.pausePlayback(); playing = false; kidsStop = true }
@@ -132,7 +149,8 @@ final class PlayerModel: PlayerSystemControlHandler {
             ended = true
             if scrobbling { scrobble("stop"); scrobbling = false }
             save(force: true)
-            startNextCountdown()
+            if sleepAtEnd { sleepAtEnd = false; sleepStop = true } else { startNextCountdown() }
+            if let store, store.feature(.rateAfter), request.next == nil, store.ratings[request.meta.id] == nil { askRating = true }
         }
     }
 
@@ -313,6 +331,77 @@ final class PlayerModel: PlayerSystemControlHandler {
         nextCountdown = nil
     }
 
+    // MARK: «أفكار موج»
+
+    /// A then B, then off.
+    func cycleAB() {
+        let t = Double(position) / 1000
+        if abA == nil {
+            abA = t
+            vc.setStringProperty("ab-loop-a", String(format: "%.2f", t))
+        } else if abB == nil, let a = abA {
+            guard t > a + 0.5 else { return }
+            abB = t
+            vc.setStringProperty("ab-loop-b", String(format: "%.2f", t))
+        } else {
+            abA = nil
+            abB = nil
+            vc.setStringProperty("ab-loop-a", "no")
+            vc.setStringProperty("ab-loop-b", "no")
+        }
+    }
+
+    func setSleep(minutes: Int?) {
+        sleepAtEnd = false
+        sleepAt = minutes.map { Date().addingTimeInterval(Double($0) * 60) }
+    }
+
+    func setSleepAtEnd() {
+        sleepAt = nil
+        sleepAtEnd = true
+    }
+
+    /// 0 off, 1 clearer dialogue, 2 night (loud parts held down).
+    func setAudioFx(_ mode: Int) {
+        audioFx = mode
+        switch mode {
+        case 1: vc.setStringProperty("af", "lavfi=[highpass=f=120,lowpass=f=7500,dynaudnorm=f=150:g=15:p=0.9]")
+        case 2: vc.setStringProperty("af", "lavfi=[acompressor=threshold=0.05:ratio=8:attack=10:release=300:makeup=3,dynaudnorm=f=250:g=21]")
+        default: vc.setStringProperty("af", "")
+        }
+    }
+
+    func setColor(_ key: String, _ value: Int) {
+        let v = min(100, max(-100, value))
+        colors[key] = v
+        vc.setStringProperty(key, "\(v)")
+    }
+
+    func resetColors() { for k in Array(colors.keys) { setColor(k, 0) } }
+
+    /// The current frame as a picture (mpv writes it, then it is read back).
+    func screenshot() async -> UIImage? {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("mawj-\(Int(Date().timeIntervalSince1970)).png").path
+        vc.command("screenshot-to-file", args: [path, "video"])
+        for _ in 0..<40 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            if let img = UIImage(contentsOfFile: path) { return img }
+        }
+        return nil
+    }
+
+    func addBookmark() {
+        guard let store, position > 0 else { return }
+        bookmarks.append(Bookmark(ms: position, label: "علامة \(bookmarks.count + 1)"))
+        bookmarks.sort { $0.ms < $1.ms }
+        store.setBookmarks(request.videoId, bookmarks)
+    }
+
+    func removeBookmark(_ b: Bookmark) {
+        bookmarks.removeAll { $0.ms == b.ms }
+        store?.setBookmarks(request.videoId, bookmarks)
+    }
+
     func playNext() async {
         guard let store, let next = request.next else { return }
         countdownTask?.cancel()
@@ -370,10 +459,12 @@ struct PlayerScreen: View {
     @State private var seekFlash: Int? = nil
     @State private var locked = false
     @State private var importing = false
+    @State private var shot: SharedImage?
+    @State private var myRating = 0
     @Environment(AppModel.self) private var app
 
     enum Panel: String, Identifiable {
-        case subtitles, audio, speed, more, chapters, fonts
+        case subtitles, audio, speed, more, chapters, fonts, sleep, colors, marks
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -383,6 +474,9 @@ struct PlayerScreen: View {
             case .more: "المزيد"
             case .chapters: "الفصول"
             case .fonts: "خط الترجمة"
+            case .sleep: "مؤقت النوم"
+            case .colors: "ألوان الصورة"
+            case .marks: "العلامات"
             }
         }
     }
@@ -416,6 +510,8 @@ struct PlayerScreen: View {
                 .padding(28).mawjGlass(radius: 28)
             }
             if let n = model.nextCountdown { nextCard(n) }
+            if model.sleepStop { sleepCard }
+            if model.askRating && model.nextCountdown == nil { ratingCard }
             if let panel { side(panel).transition(.move(edge: .leading).combined(with: .opacity)) }
         }
         .animation(.easeInOut(duration: 0.25), value: chrome)
@@ -424,6 +520,7 @@ struct PlayerScreen: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result { model.addSubtitleFile(url) }
         }
+        .sheet(item: $shot) { item in ShareSheet(items: [item.image]) }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .environment(\.layoutDirection, .rightToLeft)
@@ -618,6 +715,9 @@ struct PlayerScreen: View {
                         case .more: moreList
                         case .chapters: chapterList
                         case .fonts: fontList
+                        case .sleep: sleepList
+                        case .colors: colorList
+                        case .marks: markList
                         }
                     }
                 }
@@ -661,6 +761,12 @@ struct PlayerScreen: View {
                 model.selectAudio(t)
             }
         }
+        if store.feature(.nightAudio) {
+            Text("تحسين الصوت").font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.6)).padding(.top, 8)
+            option("بدون", selected: model.audioFx == 0) { model.setAudioFx(0) }
+            option("توضيح الحوار", detail: "يبرز الكلام ويخفض الضجيج", selected: model.audioFx == 1) { model.setAudioFx(1) }
+            option("الصوت الليلي", detail: "يخفف الانفجارات ويرفع الهمس", selected: model.audioFx == 2) { model.setAudioFx(2) }
+        }
     }
 
     @ViewBuilder private var speedList: some View {
@@ -676,6 +782,24 @@ struct PlayerScreen: View {
         option("خط الترجمة", detail: PlayerModel.subtitleFonts.first { $0.key == model.subtitleFont }?.title, selected: false) { panel = .fonts }
         if !model.chapters.isEmpty { option("الفصول", detail: "\(model.chapters.count)", selected: false) { panel = .chapters } }
         option("الأبعاد", detail: model.zoomFill ? "تكبير" : "ملاءمة", selected: model.zoomFill) { model.toggleZoom() }
+        if store.feature(.abLoop) {
+            option("تكرار مقطع A-B", detail: abLabel, selected: model.abA != nil) { model.cycleAB() }
+        }
+        if store.feature(.sleepTimer) {
+            option("مؤقت النوم", detail: sleepLabel, selected: model.sleepAt != nil || model.sleepAtEnd) { panel = .sleep }
+        }
+        if store.feature(.screenshot) {
+            option("لقطة شاشة", selected: false) {
+                panel = nil
+                Task { if let img = await model.screenshot() { shot = SharedImage(image: img) } else { app.show("تعذّر التقاط الصورة.") } }
+            }
+        }
+        if store.feature(.pictureColors) {
+            option("ألوان الصورة", detail: model.colors.values.allSatisfy { $0 == 0 } ? "الأصلية" : "معدّلة", selected: false) { panel = .colors }
+        }
+        if store.feature(.bookmarks) {
+            option("العلامات", detail: model.bookmarks.isEmpty ? nil : "\(model.bookmarks.count)", selected: false) { panel = .marks }
+        }
         option("صورة داخل صورة", selected: false) { panel = nil; model.vc.startPictureInPicture() }
         option("قفل الشاشة", selected: false) { panel = nil; locked = true }
         if model.request.next != nil { option("الحلقة التالية", selected: false) { panel = nil; Task { await model.playNext() } } }
@@ -699,6 +823,81 @@ struct PlayerScreen: View {
         ForEach(PlayerModel.subtitleFonts, id: \.key) { f in
             option(f.title, selected: model.subtitleFont == f.key) { model.setSubtitleFont(f.key) }
         }
+    }
+
+    private var abLabel: String {
+        if let a = model.abA, let b = model.abB { return "\(timeText(Int64(a * 1000))) ← \(timeText(Int64(b * 1000))) · إلغاء" }
+        if let a = model.abA { return "من \(timeText(Int64(a * 1000))) · تحديد النهاية" }
+        return "تحديد البداية"
+    }
+
+    private var sleepLabel: String? {
+        if model.sleepAtEnd { return "نهاية الحلقة" }
+        if let at = model.sleepAt { return "عند \(at.formatted(date: .omitted, time: .shortened))" }
+        return nil
+    }
+
+    @ViewBuilder private var sleepList: some View {
+        option("إيقاف المؤقت", selected: model.sleepAt == nil && !model.sleepAtEnd) { model.setSleep(minutes: nil) }
+        ForEach([15, 30, 45, 60, 90], id: \.self) { m in
+            option("بعد \(m) دقيقة", selected: false) { model.setSleep(minutes: m); panel = nil }
+        }
+        option("عند نهاية الحلقة", selected: model.sleepAtEnd) { model.setSleepAtEnd(); panel = nil }
+    }
+
+    @ViewBuilder private var colorList: some View {
+        ForEach([("brightness", "السطوع"), ("contrast", "التباين"), ("saturation", "التشبع"), ("gamma", "جاما")], id: \.0) { key, title in
+            Text(title).font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.6)).padding(.top, 6)
+            HStack {
+                stepButton("minus") { model.setColor(key, (model.colors[key] ?? 0) - 5) }
+                Text("\(model.colors[key] ?? 0)").monospacedDigit().foregroundStyle(.white).frame(maxWidth: .infinity)
+                stepButton("plus") { model.setColor(key, (model.colors[key] ?? 0) + 5) }
+            }
+        }
+        option("الألوان الأصلية", selected: false) { model.resetColors() }
+    }
+
+    @ViewBuilder private var markList: some View {
+        option("علامة عند \(timeText(model.position))", detail: "إضافة", selected: false) { model.addBookmark() }
+        if model.bookmarks.isEmpty {
+            Text("لا توجد علامات في هذه الحلقة.").font(MawjFont.body(12)).foregroundStyle(.white.opacity(0.6)).padding(.top, 6)
+        }
+        ForEach(model.bookmarks) { b in
+            HStack {
+                option(b.label, detail: timeText(b.ms), selected: false) { model.seek(to: b.ms) }
+                Button { model.removeBookmark(b) } label: {
+                    Image(systemName: "trash").foregroundStyle(.white.opacity(0.7)).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("حذف العلامة")
+            }
+        }
+    }
+
+    private var sleepCard: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "moon.zzz.fill").font(.largeTitle).foregroundStyle(p.accent)
+            Text("توقف التشغيل بمؤقت النوم").font(MawjFont.heading(18)).foregroundStyle(.white)
+            HStack(spacing: 12) {
+                GoldButton(title: "متابعة", symbol: "play.fill") { model.sleepStop = false; if !model.playing { model.togglePlay() } }
+                Button("إغلاق") { close() }.foregroundStyle(.white).frame(minHeight: 48).padding(.horizontal, 18).mawjGlassCapsule()
+            }
+        }
+        .padding(26).mawjGlass(radius: 28)
+    }
+
+    private var ratingCard: some View {
+        VStack(spacing: 14) {
+            Text("تقييم «\(model.request.meta.name)»").font(MawjFont.heading(18)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.center)
+            MoonPicker(value: $myRating, size: 34)
+            HStack(spacing: 12) {
+                GoldButton(title: "حفظ", symbol: "checkmark") {
+                    if myRating > 0 { store.ratings[model.request.meta.id] = myRating }
+                    model.askRating = false
+                }
+                Button("لاحقاً") { model.askRating = false }.foregroundStyle(.white).frame(minHeight: 48).padding(.horizontal, 18).mawjGlassCapsule()
+            }
+        }
+        .padding(26).frame(maxWidth: 420).mawjGlass(radius: 28)
     }
 
     private func option(_ title: String, detail: String? = nil, selected: Bool, action: @escaping () -> Void) -> some View {

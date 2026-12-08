@@ -86,6 +86,7 @@ struct PosterCard: View {
     let meta: MetaPreview
     var width: CGFloat = 116
     @Environment(\.mawj) private var p
+    @Environment(Store.self) private var store: Store?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -94,6 +95,9 @@ struct PosterCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: 0.6))
                 .shadow(color: .black.opacity(p.light ? 0.12 : 0.45), radius: 10, y: 6)
+                .overlay(alignment: .topTrailing) {
+                    if let store, store.feature(.completedStamp), !meta.isSeries, store.isWatched(meta.id) { MawjStamp().padding(6) }
+                }
             Text(meta.name).font(MawjFont.body(13)).foregroundStyle(p.ink).lineLimit(1)
                 .frame(width: width, alignment: .leading)
             if let year = meta.year {

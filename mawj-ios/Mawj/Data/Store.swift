@@ -9,6 +9,11 @@ enum Feature: String, CaseIterable, Identifiable {
     case arabicSubtitlesFirst, crashReader, continueWatching, syncAccount
     case skipIntro, stallGuard, topTen, becauseWatched, tmdbExtras, trakt
     case studioPages, searchSuggestions, userLists, themeStudio, remote
+    // «أفكار موج»
+    case abLoop, sleepTimer, screenshot, nightAudio, pictureColors, bookmarks, rateAfter
+    case episodeMap, finishPlan, whereToWatch, mediaGallery, shareCard, countdown, calendar
+    case pickWheel, timeBudget, tierList, unfinished, monthChallenge, yearInMawj, badges
+    case seasonalThemes, completedStamp, newEpisodeAlerts, eveningPick, memories
 
     var id: String { rawValue }
 
@@ -41,6 +46,32 @@ enum Feature: String, CaseIterable, Identifiable {
         case .userLists: "القوائم الخاصة"
         case .themeStudio: "استوديو الألوان"
         case .remote: "التحكم عن بعد"
+        case .abLoop: "تكرار مقطع A-B"
+        case .sleepTimer: "مؤقت النوم"
+        case .screenshot: "لقطة شاشة"
+        case .nightAudio: "توضيح الحوار والصوت الليلي"
+        case .pictureColors: "ألوان الصورة"
+        case .bookmarks: "علامات داخل الحلقة"
+        case .rateAfter: "التقييم بعد المشاهدة"
+        case .episodeMap: "خريطة تقييم الحلقات"
+        case .finishPlan: "الوقت المتبقي وخطة الإنهاء"
+        case .whereToWatch: "أين يُعرض رسمياً؟"
+        case .mediaGallery: "الوسائط"
+        case .shareCard: "بطاقة المشاركة"
+        case .countdown: "العد التنازلي للحلقات"
+        case .calendar: "الإضافة إلى التقويم"
+        case .pickWheel: "عجلة الاختيار"
+        case .timeBudget: "كم عندي وقت؟"
+        case .tierList: "ترتيبي الخاص"
+        case .unfinished: "ما بدأته ولم يكتمل"
+        case .monthChallenge: "تحدي الشهر"
+        case .yearInMawj: "السنة في موج"
+        case .badges: "الأوسمة"
+        case .seasonalThemes: "ثيمات المواسم"
+        case .completedStamp: "ختم موج للمكتمل"
+        case .newEpisodeAlerts: "تنبيه الحلقات الجديدة"
+        case .eveningPick: "اقتراح المساء"
+        case .memories: "ذكريات المشاهدة"
         }
     }
 
@@ -73,17 +104,45 @@ enum Feature: String, CaseIterable, Identifiable {
         case .userLists: "قوائم بأسماء مختارة في المكتبة، يُضاف إليها من صفحة العمل."
         case .themeStudio: "لون مميز مختار يحل محل لون العالم."
         case .remote: "التحكم بموج على الشاشة أو التابلت، وإرسال المصدر إليها."
+        case .abLoop: "يُعاد مقطع محدد بين نقطتين حتى يُلغى."
+        case .sleepTimer: "يتوقف التشغيل بعد مدة مختارة أو عند نهاية الحلقة."
+        case .screenshot: "تُلتقط صورة من المشهد للحفظ أو المشاركة."
+        case .nightAudio: "يرفع وضوح الحوار، ويخفف الأصوات العالية ليلاً."
+        case .pictureColors: "السطوع والتباين والتشبع وجاما أثناء المشاهدة."
+        case .bookmarks: "تُحفظ لحظات داخل الحلقة للعودة إليها."
+        case .rateAfter: "يُطلب تقييم العمل بأطوار القمر بعد انتهائه."
+        case .episodeMap: "تقييم كل حلقة في كل موسم بالألوان."
+        case .finishPlan: "عدد الحلقات المتبقية ووقتها وموعد الانتهاء."
+        case .whereToWatch: "المنصات الرسمية التي تعرض العمل في السعودية."
+        case .mediaGallery: "خلفيات وملصقات العمل، وحفظها."
+        case .shareCard: "بطاقة بصورة العمل وتقييمه للمشاركة."
+        case .countdown: "تذكرة بموعد الحلقة القادمة، وصفحة «قريباً» في المكتبة."
+        case .calendar: "يُضاف موعد الحلقة القادمة إلى تقويم الجهاز."
+        case .pickWheel: "عجلة تختار عملاً من القائمة عند الحيرة."
+        case .timeBudget: "أفلام تناسب الوقت المتاح."
+        case .tierList: "ترتيب الأعمال في درجات من S إلى D."
+        case .unfinished: "الأعمال المتوقفة منذ أكثر من أسبوع في «حسابي»."
+        case .monthChallenge: "هدف شهري لعدد المشاهدات مع حلقة تقدّم."
+        case .yearInMawj: "ملخص السنة: الساعات والأنواع والعمل الأكثر مشاهدة."
+        case .badges: "أوسمة تُفتح مع المشاهدة."
+        case .seasonalThemes: "ألوان رمضان والعيدين واليوم الوطني ويوم التأسيس في أيامها."
+        case .completedStamp: "ختم موج على ملصق الفيلم المكتمل."
+        case .newEpisodeAlerts: "تنبيه في يوم نزول حلقة جديدة لمسلسل في القائمة."
+        case .eveningPick: "اقتراح عمل من القائمة كل مساء."
+        case .memories: "تذكير بما شوهد في اليوم نفسه من سنة سابقة."
         }
     }
 
     var defaultOn: Bool {
         switch self {
-        case .worldStill, .themeByTime: false
+        case .worldStill, .themeByTime, .newEpisodeAlerts, .eveningPick, .memories: false
         default: true
         }
     }
 
-    enum Section: String, CaseIterable { case look = "المظهر", playback = "التشغيل", other = "أخرى" }
+    enum Section: String, CaseIterable {
+        case look = "المظهر", playback = "التشغيل", title = "صفحة العمل", discover = "الاكتشاف و«حسابي»", alerts = "التنبيهات", other = "أخرى"
+    }
 
     var section: Section {
         switch self {
@@ -92,6 +151,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .themeStudio: .look
         case .crashReader, .continueWatching, .syncAccount, .topTen, .becauseWatched, .tmdbExtras, .trakt,
              .studioPages, .searchSuggestions, .userLists, .remote: .other
+        case .abLoop, .sleepTimer, .screenshot, .nightAudio, .pictureColors, .bookmarks, .rateAfter: .playback
+        case .episodeMap, .finishPlan, .whereToWatch, .mediaGallery, .shareCard, .countdown, .calendar: .title
+        case .pickWheel, .timeBudget, .tierList, .unfinished, .monthChallenge, .yearInMawj, .badges: .discover
+        case .seasonalThemes, .completedStamp: .look
+        case .newEpisodeAlerts, .eveningPick, .memories: .alerts
         }
     }
 }
@@ -144,6 +208,18 @@ final class Store {
     /// «القوائم الخاصة».
     var lists: [UserList] = [] { didSet { if let data = try? JSONEncoder().encode(lists) { d.set(data, forKey: "userLists") } } }
     private(set) var watchedToday: Int = 0
+    /// Every finished film or episode with its date (for «السنة في موج», the badges and memories).
+    var history: [WatchLog] = [] { didSet { if let data = try? JSONEncoder().encode(history) { d.set(data, forKey: "watchLog") } } }
+    /// «التقييم بعد المشاهدة»: a title's rating out of 10.
+    var ratings: [String: Int] = [:] { didSet { d.set(ratings, forKey: "ratings") } }
+    /// «ترتيبي الخاص»: a title's tier (S, A, B, C, D).
+    var tiers: [String: String] = [:] { didSet { d.set(tiers, forKey: "tiers") } }
+    /// The titles placed in a tier, kept so the page can draw them.
+    var tierItems: [MetaPreview] = [] { didSet { if let data = try? JSONEncoder().encode(tierItems) { d.set(data, forKey: "tierItems") } } }
+    /// «تحدي الشهر»: how many films and episodes this month.
+    var monthGoal: Int = (UserDefaults.standard.object(forKey: "monthGoal") as? Int) ?? 20 { didSet { d.set(monthGoal, forKey: "monthGoal") } }
+    /// «اقتراح المساء»: the hour it arrives.
+    var eveningHour: Int = (UserDefaults.standard.object(forKey: "eveningHour") as? Int) ?? 21 { didSet { d.set(eveningHour, forKey: "eveningHour") } }
 
     var watchedCount: Int { watched.count }
 
@@ -176,6 +252,31 @@ final class Store {
         }
         disabledAddons = Set(d.stringArray(forKey: "addonsOff") ?? [])
         if let data = d.data(forKey: "userLists"), let l = try? JSONDecoder().decode([UserList].self, from: data) { lists = l }
+        loadIdeas()
+    }
+
+    private func loadIdeas() {
+        history = d.data(forKey: "watchLog").flatMap { try? JSONDecoder().decode([WatchLog].self, from: $0) } ?? []
+        ratings = (d.dictionary(forKey: "ratings") as? [String: Int]) ?? [:]
+        tiers = (d.dictionary(forKey: "tiers") as? [String: String]) ?? [:]
+        tierItems = d.data(forKey: "tierItems").flatMap { try? JSONDecoder().decode([MetaPreview].self, from: $0) } ?? []
+        monthGoal = (d.object(forKey: "monthGoal") as? Int) ?? 20
+    }
+
+    func setTier(_ m: MetaPreview, _ tier: String?) {
+        if let tier { tiers[m.id] = tier; if !tierItems.contains(where: { $0.id == m.id }) { tierItems.insert(m, at: 0) } }
+        else { tiers[m.id] = nil; tierItems.removeAll { $0.id == m.id } }
+    }
+
+    // MARK: bookmarks inside an episode
+
+    func bookmarks(_ videoId: String) -> [Bookmark] {
+        d.data(forKey: "bm:\(videoId)").flatMap { try? JSONDecoder().decode([Bookmark].self, from: $0) } ?? []
+    }
+
+    func setBookmarks(_ videoId: String, _ list: [Bookmark]) {
+        if list.isEmpty { d.removeObject(forKey: "bm:\(videoId)") }
+        else if let data = try? JSONEncoder().encode(list.sorted { $0.ms < $1.ms }) { d.set(data, forKey: "bm:\(videoId)") }
     }
 
     // MARK: user lists
@@ -208,7 +309,8 @@ final class Store {
 
     /// The keys a backup carries (settings, library, lists, positions). Keys and sign-ins stay out.
     static let backupKeys = ["addons", "addonsOff", "features", "world", "layout", "subLang", "audioLang", "subSize",
-                             "library", "progress", "watched", "recentSearches", "userLists", "customAccent", "kidsLimit"]
+                             "library", "progress", "watched", "recentSearches", "userLists", "customAccent", "kidsLimit",
+                             "watchLog", "ratings", "tiers", "tierItems", "monthGoal", "eveningHour"]
 
     /// Re-reads everything after a backup is restored.
     func reloadFromDefaults() {
@@ -226,6 +328,7 @@ final class Store {
         lists = d.data(forKey: "userLists").flatMap { try? JSONDecoder().decode([UserList].self, from: $0) } ?? []
         customAccent = d.integer(forKey: "customAccent")
         kidsLimit = (d.object(forKey: "kidsLimit") as? Int) ?? 90
+        loadIdeas()
         catalogVersion += 1
     }
 
@@ -344,6 +447,10 @@ final class Store {
         if privateMode { return }
         progress.removeAll { $0.meta.id == p.meta.id }
         let done = p.durationMs > 0 && Double(p.positionMs) > Double(p.durationMs) * 0.92
+        if done && !watched.contains(p.videoId) {
+            history.append(WatchLog(meta: p.meta, videoId: p.videoId, season: p.season, episode: p.episode, minutes: Int(p.durationMs / 60_000)))
+            if history.count > 3000 { history.removeFirst(history.count - 3000) }
+        }
         if done { markWatched(p.videoId) }
         if !done && p.positionMs > 30_000 { progress.insert(p, at: 0) }
         if progress.count > 40 { progress.removeLast(progress.count - 40) }

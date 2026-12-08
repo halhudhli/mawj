@@ -39,6 +39,7 @@ struct SettingsView: View {
                     }
                     hall("النسخة الاحتياطية", motion: "download-absorb", detail: "حفظ الإعدادات والمكتبة في ملف واستعادتها") { model.push(.backup) }
                     hall("التحميلات", motion: "download-absorb", detail: "الحلقات والأفلام المحفوظة على الجهاز") { model.push(.downloads) }
+                    hall("التنبيهات", motion: "sparkles-spark", detail: "الحلقات الجديدة واقتراح المساء والذكريات") { model.push(.notifications) }
                     hall("ميزات موج", motion: "sparkles-spark", detail: "تشغيل كل ميزة وإيقافها") { model.push(.features) }
                     hall("متقدم", motion: "sliders-move", detail: "قارئ الأعطال ومعلومات النسخة") { model.push(.advanced) }
                 }
@@ -472,7 +473,10 @@ struct FeaturesView: View {
             ForEach(Feature.Section.allCases, id: \.self) { section in
                 Section(section.rawValue) {
                     ForEach(Feature.allCases.filter { $0.section == section }) { f in
-                        Toggle(isOn: store.binding(f)) {
+                        Toggle(isOn: f.section == .alerts ? Binding(get: { store.feature(f) }, set: { on in
+                            store.setFeature(f, on)
+                            Task { if on { _ = await MawjAlerts.requestAuth() }; await MawjAlerts.refresh(store) }
+                        }) : store.binding(f)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(f.title).font(MawjFont.body(15))
                                 Text(f.detail).font(MawjFont.body(12)).foregroundStyle(p.muted)

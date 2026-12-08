@@ -187,3 +187,99 @@ enum Tmdb {
         return o.arr("results").filter { ["movie", "tv"].contains($0.str("media_type") ?? "") }.prefix(8).compactMap { title($0, kind: "movie") }
     }
 }
+
+// MARK: «أفكار موج»
+
+/// The next episode of a series (for the countdown, the calendar and the alerts).
+struct TmdbNextEpisode: Hashable {
+    let season: Int
+    let number: Int
+    let name: String
+    let airDate: Date
+}
+
+/// A streaming service that shows a title officially.
+struct TmdbProvider: Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let logo: String?
+    let kind: String // اشتراك · إيجار · شراء
+}
+
+/// One episode's TMDB score, for «خريطة تقييم الحلقات».
+struct TmdbEpisodeScore: Hashable {
+    let season: Int
+    let number: Int
+    let score: Double
+    let name: String
+}
+
+extension Tmdb {
+    static func airDate(_ s: String?) -> Date? {
+        guard let s, s.count >= 10 else { return nil }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.date(from: String(s.prefix(10)))
+    }
+
+    static func nextEpisode(imdb: String) async -> TmdbNextEpisode? {
+        guard let f = await find(imdb: imdb), f.1 == "tv" else { return nil }
+        return await nextEpisode(tmdbId: f.0)
+    }
+
+    static func nextEpisode(tmdbId: Int) async -> TmdbNextEpisode? {
+        guard let o = await get("/tv/\(tmdbId)", ttl: 3 * 3600), let n = o.obj("next_episode_to_air"),
+              let date = airDate(n.str("air_date")) else { return nil }
+        return TmdbNextEpisode(season: n.int("season_number") ?? 0, number: n.int("episode_number") ?? 0, name: n.str("name") ?? "", airDate: date)
+    }
+
+    /// Every episode's score, season by season (up to 15 seasons).
+    static func episodeScores(tmdbId: Int) async -> [TmdbEpisodeScore] {
+        guard let show = await get("/tv/\(tmdbId)", ttl: 86400) else { return [] }
+        let seasons = show.arr("seasons").compactMap { $0.int("season_number") }.filter { $0 > 0 }.prefix(15)
+        var out: [TmdbEpisodeScore] = []
+        for s in seasons {
+            guard let o = await get("/tv/\(tmdbId)/season/\(s)", ttl: 86400) else { continue }
+            for e in o.arr("episodes") {
+                guard let n = e.int("episode_number") else { continue }
+                // Episodes not aired yet carry no score.
+                if let d = airDate(e.str("air_date")), d > Date() { continue }
+                out.append(TmdbEpisodeScore(season: s, number: n, score: Double(e.str("vote_average") ?? "") ?? 0, name: e.str("name") ?? ""))
+            }
+        }
+        return out
+    }
+
+    /// The official services in Saudi Arabia (then the UAE).
+    static func providers(tmdbId: Int, kind: String) async -> (list: [TmdbProvider], link: String?) {
+        guard let o = await get("/\(kind)/\(tmdbId)/watch/providers", ttl: 86400), let r = o.obj("results") else { return ([], nil) }
+        guard let region = r.obj("SA") ?? r.obj("AE") else { return ([], nil) }
+        var seen = Set<Int>()
+        var list: [TmdbProvider] = []
+        for (key, label) in [("flatrate", "اشتراك"), ("free", "مجاني"), ("ads", "بإعلانات"), ("rent", "إيجار"), ("buy", "شراء")] {
+            for p in region.arr(key) {
+                guard let pid = p.int("provider_id"), seen.insert(pid).inserted else { continue }
+                list.append(TmdbProvider(id: pid, name: p.str("provider_name") ?? "", logo: image(p.str("logo_path"), size: "w92"), kind: label))
+            }
+        }
+        return (list, region.str("link"))
+    }
+
+    /// Backdrops and posters of a title.
+    static func images(tmdbId: Int, kind: String) async -> (backdrops: [String], posters: [String]) {
+        guard let o = await get("/\(kind)/\(tmdbId)/images", "include_image_language=ar,en,null", ttl: 86400) else { return ([], []) }
+        let b = o.arr("backdrops").prefix(20).compactMap { image($0.str("file_path"), size: "original") }
+        let p = o.arr("posters").prefix(20).compactMap { image($0.str("file_path"), size: "w780") }
+        return (b, p)
+    }
+
+    /// «كم عندي وقت؟»: well-liked films that fit in the given minutes.
+    static func films(upTo minutes: Int, page: Int = 1) async -> [TmdbTitle] {
+        guard available else { return [] }
+        let low = max(40, minutes - 45)
+        guard let o = await get("/discover/movie", "with_runtime.lte=\(minutes)&with_runtime.gte=\(low)&vote_count.gte=300&sort_by=vote_average.desc&page=\(page)", ttl: 86400) else { return [] }
+        return o.arr("results").compactMap { title($0, kind: "movie") }
+    }
+}
