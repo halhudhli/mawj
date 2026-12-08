@@ -1,6 +1,17 @@
 import SwiftUI
 import UIKit
 
+/// The window's current size (it follows rotation), for caps on tall pictures in landscape.
+@MainActor
+enum MawjScreen {
+    static var size: CGSize {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.keyWindow?.bounds.size ?? scene?.screen.bounds.size ?? CGSize(width: 390, height: 844)
+    }
+    /// A picture's height on a phone: never more than 85% of the screen's height (landscape).
+    static func capped(_ h: CGFloat) -> CGFloat { min(h, size.height * 0.85) }
+}
+
 /// The tablet's measures for the home stage («مدّ الليلة»), by the width the page has.
 struct StageHeroLayout {
     let pad: Bool
@@ -12,10 +23,11 @@ struct StageHeroLayout {
     let logoFraction: CGFloat
     let fade: CGFloat           // the height of the fade into the page at the bottom
 
-    static func of(width w: CGFloat, pad: Bool) -> StageHeroLayout {
+    @MainActor static func of(width w: CGFloat, pad: Bool) -> StageHeroLayout {
         guard pad else {
             // Phone: as tall as one and a half widths, the text centred.
-            return StageHeroLayout(pad: false, height: w * 1.5, side: 24, bottom: 16 + 40, widthFraction: 1,
+            // In landscape the height is capped at 85% of the screen's height.
+            return StageHeroLayout(pad: false, height: MawjScreen.capped(w * 1.5), side: 24, bottom: 16 + 40, widthFraction: 1,
                                    maxContent: 480, logoFraction: 0.62, fade: 220)
         }
         let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.size ?? CGSize(width: w, height: w)

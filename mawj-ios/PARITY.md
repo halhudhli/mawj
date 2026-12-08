@@ -13,7 +13,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 |---|---|---|---|
 | Tabs: الرئيسية، أفلام، مسلسلات، أنمي، قوائمي، البحث، المكتبة، البث المباشر؛ the profile picture opens the settings | same order; أنمي follows «قسم الأنمي»، قوائمي follows the lists switch; on the slim rail the profile picture opens the settings (batch 5) | done (batch 6) | the settings are the profile picture at the top of the rail and at the end of the dock; البث المباشر shows once a playlist is added; «الشريط» picks the tabs |
 | Slim see-through rail (tablet width) | TabRail under the new look (آيباد) | done | |
-| Floating dock (phone width) | TabBar dock (آيفون) | done | |
+| Floating dock (phone width) | TabBar dock (آيفون) | done | on a narrow iPhone with many tabs it scrolls sideways (each target ≥ 44 pt) |
+| iPhone rotation and measures | every page turns (portrait / landscape), «تلقائي» is always the iPhone layout on an iPhone, the 440 pt column only on wider non-phone screens, tall pictures capped at 85% of the screen height | done | |
 | Hide navigation on scroll (setting, off by default) | «الشريط» → إخفاء الشريط أثناء التمرير | done (batch 6) | iOS: a drag over the pages hides the dock/rail |
 
 ## Live TV

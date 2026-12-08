@@ -143,7 +143,7 @@ struct HeroCarousel: View {
     @Environment(\.horizontalSizeClass) private var size
 
     var body: some View {
-        let height: CGFloat = size == .regular ? 420 : 300
+        let height: CGFloat = size == .regular ? 420 : MawjScreen.capped(300)
         TabView(selection: $index) {
             ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                 Button { model.push(.detail(m)) } label: { slide(m, height: height) }

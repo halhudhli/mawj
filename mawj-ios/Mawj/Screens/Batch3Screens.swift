@@ -108,7 +108,7 @@ struct CompanyChips: View {
                                 Text(c.name).font(MawjFont.body(13)).lineLimit(1)
                             }
                             .foregroundStyle(p.ink)
-                            .padding(.horizontal, 14).frame(minHeight: 40)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
                             .mawjGlassCapsule()
                         }
                         .buttonStyle(PressStyle())

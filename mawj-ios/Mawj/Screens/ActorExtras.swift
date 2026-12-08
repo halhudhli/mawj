@@ -97,7 +97,7 @@ struct ActorExtras: View {
                         ForEach(items, id: \.1) { item in
                             Button(action: item.3) {
                                 Label(item.1, systemImage: item.2).font(MawjFont.body(13)).foregroundStyle(p.ink)
-                                    .padding(.horizontal, 14).frame(minHeight: 42)
+                                    .padding(.horizontal, 14).frame(minHeight: 44)
                                     .background(Color(hex: 0x0D1620), in: Capsule())
                                     .overlay(Capsule().stroke(p.accent.opacity(0.22), lineWidth: 1))
                             }

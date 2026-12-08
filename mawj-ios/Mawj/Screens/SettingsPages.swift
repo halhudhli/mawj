@@ -350,7 +350,7 @@ struct ServerBrowseView: View {
                         ForEach(libraries) { l in
                             Button { library = l.id } label: {
                                 Text(l.name).font(MawjFont.body(13)).foregroundStyle(library == l.id ? p.onAccent : p.ink)
-                                    .padding(.horizontal, 14).frame(minHeight: 40)
+                                    .padding(.horizontal, 14).frame(minHeight: 44)
                                     .background(library == l.id ? AnyShapeStyle(p.accent) : AnyShapeStyle(p.elevated), in: Capsule())
                             }
                             .buttonStyle(PressStyle())

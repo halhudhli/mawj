@@ -100,7 +100,7 @@ struct DetailView: View {
     /// into the page, the logo (or the name) and the genres centred over its foot.
     private var stageBackdrop: some View {
         let pad = size == .regular
-        let h = pad ? min(420, max(300, stageWidth * 0.42)) : min(760, max(420, stageWidth * 1.33))
+        let h = pad ? min(420, max(300, stageWidth * 0.42)) : MawjScreen.capped(min(760, max(420, stageWidth * 1.33)))
         let fade: CGFloat = pad ? 360 : 320
         return ZStack(alignment: .bottom) {
             RemoteImage(url: m.background ?? m.poster)
@@ -163,7 +163,7 @@ struct DetailView: View {
     }
 
     private var backdrop: some View {
-        let h: CGFloat = size == .regular ? 520 : 420
+        let h: CGFloat = size == .regular ? 520 : MawjScreen.capped(420)
         return ZStack(alignment: .bottomLeading) {
             RemoteImage(url: m.background ?? m.poster)
                 .frame(height: h)

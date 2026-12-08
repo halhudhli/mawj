@@ -66,7 +66,7 @@ struct PersonView: View {
     // MARK: pieces
 
     private var stage: some View {
-        let h: CGFloat = size == .regular ? 460 : 520
+        let h: CGFloat = size == .regular ? 460 : MawjScreen.capped(520)
         return ZStack(alignment: .bottom) {
             LinearGradient(colors: [Color(hex: 0x1B2C3F), Color(hex: 0x3B2A24), Color(hex: 0x14202D)], startPoint: .topLeading, endPoint: .bottomTrailing)
             if let u = detail?.bigPhoto ?? person.photo { RemoteImage(url: u) }

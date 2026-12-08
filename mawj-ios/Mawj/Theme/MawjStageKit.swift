@@ -342,12 +342,23 @@ struct MawjDock: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
-        HStack(spacing: 0) {
-            ForEach(Tab.shown(store)) { tab in
-                MawjDockItem(tab: tab).frame(maxWidth: .infinity)
+        // All tabs share the width when they fit; on a narrow iPhone with many tabs the dock scrolls
+        // sideways instead, so every target stays at least 44 pt wide.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                ForEach(Tab.shown(store)) { tab in
+                    MawjDockItem(tab: tab).frame(minWidth: 44, maxWidth: .infinity)
+                }
+                // The profile picture at the end opens the settings (as on the tablet's phone bar).
+                MawjDockProfile().frame(minWidth: 44, maxWidth: .infinity)
             }
-            // The profile picture at the end opens the settings (as on the tablet's phone bar).
-            MawjDockProfile().frame(maxWidth: .infinity)
+            ScrollView(.horizontal) {
+                HStack(spacing: 2) {
+                    ForEach(Tab.shown(store)) { tab in MawjDockItem(tab: tab).frame(minWidth: 46) }
+                    MawjDockProfile().frame(minWidth: 46)
+                }
+            }
+            .scrollIndicators(.hidden)
         }
         .padding(.horizontal, 8)
         .frame(height: 64)

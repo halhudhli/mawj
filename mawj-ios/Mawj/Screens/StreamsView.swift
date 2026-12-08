@@ -120,7 +120,7 @@ struct StreamsView: View {
         let on = filter == value
         return Button { withAnimation(.spring(response: 0.3)) { filter = value } } label: {
             Text(title).font(MawjFont.body(13)).foregroundStyle(on ? p.onAccent : p.ink)
-                .padding(.horizontal, 14).frame(minHeight: 40)
+                .padding(.horizontal, 14).frame(minHeight: 44)
                 .background(on ? AnyShapeStyle(p.accent) : AnyShapeStyle(p.ink.opacity(0.07)), in: Capsule())
         }
         .buttonStyle(PressStyle())

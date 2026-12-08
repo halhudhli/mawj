@@ -217,7 +217,7 @@ struct SearchView: View {
             Text(title).font(MawjFont.body(13)).lineLimit(1)
         }
         .foregroundStyle(on ? p.onAccent : p.ink)
-        .padding(.horizontal, 14).frame(minHeight: 40)
+        .padding(.horizontal, 14).frame(minHeight: 44)
         .background(on ? AnyShapeStyle(p.accent) : AnyShapeStyle(p.elevated), in: Capsule())
         .overlay(Capsule().strokeBorder(p.accent.opacity(on ? 0 : 0.2)))
     }
@@ -243,7 +243,7 @@ struct FlowChips: View {
                 ForEach(items, id: \.self) { s in
                     Button { tap(s) } label: {
                         Text(s).font(MawjFont.body(13)).foregroundStyle(p.ink)
-                            .padding(.horizontal, 14).frame(minHeight: 40)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
                             .mawjGlassCapsule()
                     }
                     .buttonStyle(PressStyle())

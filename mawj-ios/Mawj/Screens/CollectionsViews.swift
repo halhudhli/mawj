@@ -30,7 +30,7 @@ struct MawjIslands: View {
                         Button { chosen = c.id; Haptic.tap(store) } label: {
                             Text(c.title).font(MawjFont.body(14))
                                 .foregroundStyle(on ? Color(hex: 0x070D14) : p.ink.opacity(0.8))
-                                .padding(.horizontal, 18).frame(minHeight: 40)
+                                .padding(.horizontal, 18).frame(minHeight: 44)
                                 .background(on ? AnyShapeStyle(p.accent) : AnyShapeStyle(Color.clear), in: Capsule())
                                 .overlay(Capsule().strokeBorder(on ? .clear : Color.white.opacity(0.18), lineWidth: 1))
                         }
@@ -202,7 +202,7 @@ struct FolderView: View {
                             ForEach(Array(tabs.enumerated()), id: \.offset) { i, t in
                                 Button { tab = i } label: {
                                     Text(t.0).font(MawjFont.body(13)).foregroundStyle(i == tab ? p.onAccent : p.ink)
-                                        .padding(.horizontal, 14).frame(minHeight: 40)
+                                        .padding(.horizontal, 14).frame(minHeight: 44)
                                         .background(i == tab ? AnyShapeStyle(p.accent) : AnyShapeStyle(p.elevated), in: Capsule())
                                 }
                                 .buttonStyle(PressStyle())

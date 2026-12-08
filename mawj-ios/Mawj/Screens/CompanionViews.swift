@@ -72,7 +72,7 @@ struct CompanionCard: View {
                                 if pr.feature == .endingExplained { confirmEnding = true } else { run(pr.feature, pr.label) }
                             } label: {
                                 Label(pr.label, systemImage: pr.symbol).font(MawjFont.body(13)).foregroundStyle(p.ink)
-                                    .padding(.horizontal, 14).frame(minHeight: 40)
+                                    .padding(.horizontal, 14).frame(minHeight: 44)
                                     .background(Color(hex: 0x0D1620), in: Capsule())
                                     .overlay(Capsule().stroke(p.accent.opacity(0.22), lineWidth: 1))
                             }

@@ -11,6 +11,8 @@ struct RootView: View {
     /// «شاشة الافتتاحية» at launch (its switch and length are in the settings).
     @State private var splashing = AppSettings.shared.splash
 
+    static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
     /// The widest iPhone (Pro Max) in points.
     static let phoneWidth: CGFloat = 440
 
@@ -18,7 +20,9 @@ struct RootView: View {
         switch store.layout {
         case .phone: false
         case .pad: true
-        case .auto: sizeClass == .regular
+        // «تلقائي» on an iPhone is always the iPhone layout (a Pro Max in landscape reports a regular
+        // width, but it is still a phone).
+        case .auto: !Self.isPhone && sizeClass == .regular
         }
     }
 
@@ -56,7 +60,9 @@ struct RootView: View {
                         .opacity(model.navHidden ? 0 : 1)
                         .animation(.easeInOut(duration: 0.24), value: model.navHidden)
                     }
-                    .frame(maxWidth: Self.phoneWidth)
+                    // On an iPad (or another wide screen) set to «آيفون» the pages keep iPhone measures in a
+                    // phone-wide column; an iPhone uses its full width, portrait or landscape.
+                    .frame(maxWidth: Self.isPhone ? .infinity : Self.phoneWidth)
                     .frame(maxWidth: .infinity)
             }
             if splashing {

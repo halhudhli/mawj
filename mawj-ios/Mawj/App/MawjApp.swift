@@ -43,9 +43,9 @@ struct MawjApp: App {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     /// iPhone pages stay upright; the iPad turns freely. The player turns the iPhone to landscape.
     static var defaultMask: UIInterfaceOrientationMask {
-        UIDevice.current.userInterfaceIdiom == .phone ? .portrait : .all
+        UIDevice.current.userInterfaceIdiom == .phone ? .allButUpsideDown : .all
     }
-    static var orientationLock: UIInterfaceOrientationMask = UIDevice.current.userInterfaceIdiom == .phone ? .portrait : .all
+    static var orientationLock: UIInterfaceOrientationMask = UIDevice.current.userInterfaceIdiom == .phone ? .allButUpsideDown : .all
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {

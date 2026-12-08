@@ -61,7 +61,7 @@ struct MawjMoodCompass: View {
                         Button { withAnimation(.spring(response: 0.35)) { mood = on ? nil : m } } label: {
                             Text(m.label).font(MawjFont.body(14))
                                 .foregroundStyle(on ? Color(hex: 0x070D14) : Color(hex: 0xC3CCD6))
-                                .padding(.horizontal, 18).frame(minHeight: 40)
+                                .padding(.horizontal, 18).frame(minHeight: 44)
                                 .background(on ? AnyShapeStyle(p.accent) : AnyShapeStyle(Color.clear), in: Capsule())
                                 .overlay(Capsule().stroke(on ? .clear : .white.opacity(0.18), lineWidth: 1))
                         }
@@ -125,7 +125,7 @@ struct MawjEpisodeLine: View {
                             Button { withAnimation(.spring(response: 0.35)) { season = n } } label: {
                                 Text("الموسم \(arabicDigits(String(n)))").font(MawjFont.body(13))
                                     .foregroundStyle(on ? Color(hex: 0x070D14) : Color(hex: 0xC3CCD6))
-                                    .padding(.horizontal, 14).frame(height: 36)
+                                    .padding(.horizontal, 14).frame(height: 44)
                                     .background(on ? AnyShapeStyle(p.accent) : AnyShapeStyle(Color.clear), in: Capsule())
                                     .overlay(Capsule().stroke(on ? p.accent : Color(hex: 0xC3CCD6).opacity(0.18), lineWidth: 1))
                             }
@@ -388,7 +388,7 @@ private struct TonightSheet: View {
                     Button { pick(i) } label: {
                         Text(label).font(MawjFont.body(14).weight(i == selected ? .bold : .medium))
                             .foregroundStyle(i == selected ? Color(hex: 0x070D14) : .white)
-                            .padding(.horizontal, 16).frame(minHeight: 40)
+                            .padding(.horizontal, 16).frame(minHeight: 44)
                             .background(i == selected ? AnyShapeStyle(p.accent) : AnyShapeStyle(Color.white.opacity(0.06)), in: Capsule())
                             .overlay(Capsule().stroke(i == selected ? .clear : .white.opacity(0.14), lineWidth: 1))
                     }
