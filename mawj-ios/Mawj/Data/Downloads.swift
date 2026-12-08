@@ -12,6 +12,8 @@ struct DownloadItem: Codable, Identifiable, Hashable {
     var received: Int64 = 0
     var total: Int64 = 0
     var addedAt: Date = Date()
+    /// «تحميل متعدد الاتصالات»: the number of parts downloaded side by side (nil: one).
+    var parts: Int?
 
     enum State: String, Codable { case waiting, running, paused, done, failed }
 
@@ -21,7 +23,8 @@ struct DownloadItem: Codable, Identifiable, Hashable {
 
 /// التحميلات: films and episodes saved from direct links, in the background. They carry on when the
 /// app is left, stop if it is swiped away (Apple's rule) and resume on return. Saved files also
-/// show in the Files app (On My iPhone → Mawj → Downloads).
+/// show in the Files app (On My iPhone → Mawj → Downloads). A large file whose server allows ranges
+/// is split into 8 parts downloaded together («تحميل متعدد الاتصالات»), then joined.
 @MainActor
 @Observable
 final class Downloads {
@@ -30,11 +33,23 @@ final class Downloads {
     private(set) var items: [DownloadItem] = []
     @ObservationIgnored private let worker = DownloadWorker()
     @ObservationIgnored private var resumeData: [String: Data] = [:]
+    @ObservationIgnored private var partBytes: [String: [Int: Int64]] = [:]
+    @ObservationIgnored private var requests: [String: URLRequest] = [:]
     @ObservationIgnored var backgroundDone: (() -> Void)?
+    /// Read by `start` (the store's switch is passed in by the app).
+    @ObservationIgnored var multiConnection = true
+
+    static let partCount = 8
 
     static var folder: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let f = docs.appendingPathComponent("Downloads", isDirectory: true)
+        try? FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
+        return f
+    }
+
+    static var partsFolder: URL {
+        let f = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DownloadParts", isDirectory: true)
         try? FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
         return f
     }
@@ -72,37 +87,111 @@ final class Downloads {
         persist()
         var req = URLRequest(url: url)
         stream.headers.forEach { req.setValue($0.value, forHTTPHeaderField: $0.key) }
-        worker.start(req, id: videoId)
+        requests[videoId] = req
+        Task {
+            if multiConnection, let total = await Self.rangeLength(req), total > 40_000_000 {
+                update(videoId) { $0.parts = Self.partCount; $0.total = total }
+                partBytes[videoId] = [:]
+                let size = total / Int64(Self.partCount)
+                for k in 0..<Self.partCount {
+                    let from = Int64(k) * size
+                    let to = k == Self.partCount - 1 ? total - 1 : from + size - 1
+                    var r = req
+                    r.setValue("bytes=\(from)-\(to)", forHTTPHeaderField: "Range")
+                    worker.start(r, id: "\(videoId)#\(k)")
+                }
+            } else {
+                worker.start(req, id: videoId)
+            }
+        }
+    }
+
+    /// The file size when the server allows ranges (checked with a one-byte request).
+    private static func rangeLength(_ req: URLRequest) async -> Int64? {
+        var r = req
+        r.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        r.timeoutInterval = 15
+        guard let result = try? await Http.session.data(for: r), let http = result.1 as? HTTPURLResponse, http.statusCode == 206,
+              let range = http.value(forHTTPHeaderField: "Content-Range"), let total = Int64(range.split(separator: "/").last ?? "") else { return nil }
+        return total
+    }
+
+    private func taskIds(_ id: String) -> [String] {
+        guard let n = item(id)?.parts else { return [id] }
+        return (0..<n).map { "\(id)#\($0)" }
     }
 
     func pause(_ id: String) {
-        worker.pause(id) { [weak self] data in
-            Task { @MainActor in
-                guard let self else { return }
-                if let data { self.resumeData[id] = data }
-                self.update(id) { $0.state = .paused }
+        for t in taskIds(id) {
+            if FileManager.default.fileExists(atPath: Self.partFile(t).path) { continue }
+            worker.pause(t) { [weak self] data in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if let data { self.resumeData[t] = data }
+                    self.update(id) { $0.state = .paused }
+                }
             }
         }
     }
 
     func resume(_ id: String) {
-        if let data = resumeData[id] {
-            resumeData[id] = nil
-            update(id) { $0.state = .running }
-            worker.resume(data, id: id)
-        } else {
-            update(id) { $0.state = .failed }
+        var any = false
+        for (k, t) in taskIds(id).enumerated() {
+            if FileManager.default.fileExists(atPath: Self.partFile(t).path) { continue }
+            if let data = resumeData[t] {
+                resumeData[t] = nil
+                worker.resume(data, id: t)
+                any = true
+            } else if let req = requests[id], let n = item(id)?.parts, let total = item(id).map(\.total), total > 0 {
+                // A part with nothing to resume from starts again.
+                let size = total / Int64(n)
+                let from = Int64(k) * size
+                let to = k == n - 1 ? total - 1 : from + size - 1
+                var r = req
+                r.setValue("bytes=\(from)-\(to)", forHTTPHeaderField: "Range")
+                worker.start(r, id: t)
+                any = true
+            }
         }
+        update(id) { $0.state = any ? .running : .failed }
     }
 
     func remove(_ id: String) {
-        worker.cancel(id)
+        for t in taskIds(id) {
+            worker.cancel(t)
+            try? FileManager.default.removeItem(at: Self.partFile(t))
+        }
         if let i = item(id) { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(i.fileName)) }
         items.removeAll { $0.id == id }
+        partBytes[id] = nil
         persist()
     }
 
-    // Called by the worker.
+    // Called by the worker (a task id is the video id, or "videoId#part").
+
+    private func split(_ task: String) -> (String, Int?) {
+        let bits = task.split(separator: "#")
+        return bits.count == 2 ? (String(bits[0]), Int(bits[1])) : (task, nil)
+    }
+
+    static func partFile(_ task: String) -> URL {
+        partsFolder.appendingPathComponent(task.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_"))
+    }
+
+    func progress(_ task: String, written: Int64, expected: Int64) {
+        let (id, part) = split(task)
+        if let part {
+            partBytes[id, default: [:]][part] = written
+            let sum = partBytes[id]?.values.reduce(0, +) ?? 0
+            update(id) { $0.received = sum; $0.state = .running }
+        } else {
+            update(id) {
+                $0.received = written
+                if expected > 0 { $0.total = expected }
+                $0.state = .running
+            }
+        }
+    }
 
     func update(_ id: String, _ change: (inout DownloadItem) -> Void) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
@@ -110,9 +199,27 @@ final class Downloads {
         if items[i].state != .running || Int.random(in: 0..<20) == 0 { persist() }
     }
 
-    func finished(_ id: String, temp: URL) {
+    func finished(_ task: String, temp: URL) {
+        let (id, part) = split(task)
         guard let i = items.first(where: { $0.id == id }) else { return }
         let dest = Self.folder.appendingPathComponent(i.fileName)
+        if part != nil {
+            let pf = Self.partFile(task)
+            try? FileManager.default.removeItem(at: pf)
+            try? FileManager.default.moveItem(at: temp, to: pf)
+            let all = taskIds(id)
+            guard all.allSatisfy({ FileManager.default.fileExists(atPath: Self.partFile($0).path) }) else { return }
+            // Every part is in: they are joined in order into the final file.
+            let files = all.map { Self.partFile($0) }
+            Task.detached(priority: .utility) {
+                let ok = Downloads.join(files, into: dest)
+                await MainActor.run {
+                    self.update(id) { $0.state = ok ? .done : .failed; if ok { $0.received = $0.total } }
+                    self.persist()
+                }
+            }
+            return
+        }
         try? FileManager.default.removeItem(at: dest)
         do {
             try FileManager.default.moveItem(at: temp, to: dest)
@@ -123,8 +230,22 @@ final class Downloads {
         persist()
     }
 
-    func failed(_ id: String, resume: Data?) {
-        if let resume { resumeData[id] = resume; update(id) { $0.state = .paused } } else { update(id) { $0.state = .failed } }
+    nonisolated static func join(_ parts: [URL], into dest: URL) -> Bool {
+        try? FileManager.default.removeItem(at: dest)
+        guard FileManager.default.createFile(atPath: dest.path, contents: nil), let out = try? FileHandle(forWritingTo: dest) else { return false }
+        defer { try? out.close() }
+        for p in parts {
+            guard let input = try? FileHandle(forReadingFrom: p) else { return false }
+            while let chunk = try? input.read(upToCount: 8 << 20), !chunk.isEmpty { out.write(chunk) }
+            try? input.close()
+            try? FileManager.default.removeItem(at: p)
+        }
+        return true
+    }
+
+    func failed(_ task: String, resume: Data?) {
+        let (id, _) = split(task)
+        if let resume { resumeData[task] = resume; update(id) { $0.state = .paused } } else { update(id) { $0.state = .failed } }
         persist()
     }
 }
@@ -137,6 +258,7 @@ final class DownloadWorker: NSObject, URLSessionDownloadDelegate {
         c.sessionSendsLaunchEvents = true
         c.isDiscretionary = false
         c.allowsCellularAccess = true
+        c.httpMaximumConnectionsPerHost = 10
         return URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }()
     private var tasks: [String: URLSessionDownloadTask] = [:]
@@ -147,7 +269,8 @@ final class DownloadWorker: NSObject, URLSessionDownloadDelegate {
             for t in all.compactMap({ $0 as? URLSessionDownloadTask }) {
                 guard let id = t.taskDescription else { continue }
                 self.lock.lock(); self.tasks[id] = t; self.lock.unlock()
-                Task { @MainActor in self.owner?.update(id) { $0.state = .running } }
+                let video = String(id.split(separator: "#").first ?? "")
+                Task { @MainActor in self.owner?.update(video) { $0.state = .running } }
             }
         }
     }
@@ -180,13 +303,7 @@ final class DownloadWorker: NSObject, URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard let id = downloadTask.taskDescription else { return }
-        Task { @MainActor in
-            self.owner?.update(id) {
-                $0.received = totalBytesWritten
-                if totalBytesExpectedToWrite > 0 { $0.total = totalBytesExpectedToWrite }
-                $0.state = .running
-            }
-        }
+        Task { @MainActor in self.owner?.progress(id, written: totalBytesWritten, expected: totalBytesExpectedToWrite) }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {

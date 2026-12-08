@@ -5,7 +5,9 @@ import SwiftUI
 enum MawjFont {
     static let display = "thmanyahserifdisplay-Regular"
     static let displayBold = "thmanyahserifdisplay-Bold"
-    static let text = "Cairo-Regular"
+    static let cairo = "Cairo-Regular"
+    /// The running-text font («الخطوط» in the settings picks it).
+    nonisolated(unsafe) static var text = UserDefaults.standard.string(forKey: "settings.bodyFont") ?? "Cairo-Regular"
     static let swash = "thmanyahserifdisplay-Swash-Black"
     static let textSwash = "thmanyahseriftext-Swash-Regular"
     static let hand = "Katibeh-Regular"

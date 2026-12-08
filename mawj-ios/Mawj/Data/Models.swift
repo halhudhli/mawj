@@ -44,10 +44,13 @@ struct CatalogDef: Identifiable, Hashable {
     /// Needs an extra (search, genre...) to answer, so it isn't a home row.
     let needsExtra: Bool
     let searchable: Bool
+    /// A name given in «الرئيسية» settings.
+    var customTitle: String? = nil
 
     var key: String { "\(addonUrl)|\(type)|\(id)" }
 
     var title: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
         let typeName = type == "movie" ? "أفلام" : (type == "series" ? "مسلسلات" : type)
         return name.isEmpty ? typeName : "\(name) · \(typeName)"
     }

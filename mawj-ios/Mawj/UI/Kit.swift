@@ -106,7 +106,9 @@ struct PosterCard: View {
     var body: some View {
         // The tablet's poster: 0.675 wide for 1 tall, 16 pt corners.
         let stage = store?.feature(.mawjStage) == true
-        let radius: CGFloat = stage ? 16 : 14
+        let look = AppSettings.shared
+        let radius: CGFloat = look.posterRadius == "rounded" ? (stage ? 16 : 14) : look.posterCorner
+        let width = self.width * look.posterScale
         VStack(alignment: .leading, spacing: 6) {
             RemoteImage(url: meta.poster)
                 .frame(width: width, height: stage ? width / 0.675 : width * 1.5)
@@ -116,10 +118,12 @@ struct PosterCard: View {
                 .overlay(alignment: .topTrailing) {
                     if let store, store.feature(.completedStamp), !meta.isSeries, store.isWatched(meta.id) { MawjStamp().padding(6) }
                 }
-            Text(meta.name).font(MawjFont.body(13)).foregroundStyle(p.ink).lineLimit(1)
-                .frame(width: width, alignment: .leading)
-            if let year = meta.year {
-                Text(year).font(MawjFont.body(11)).foregroundStyle(p.muted).lineLimit(1)
+            if !look.posterHideLabels {
+                Text(meta.name).font(MawjFont.body(13)).foregroundStyle(p.ink).lineLimit(1)
+                    .frame(width: width, alignment: .leading)
+                if let year = meta.year {
+                    Text(year).font(MawjFont.body(11)).foregroundStyle(p.muted).lineLimit(1)
+                }
             }
         }
         .accessibilityElement(children: .combine)

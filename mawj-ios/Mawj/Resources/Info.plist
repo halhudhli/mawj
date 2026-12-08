@@ -62,6 +62,8 @@
 		<string>infuse</string>
 		<string>vlc-x-callback</string>
 		<string>outplayer</string>
+		<string>nplayer-http</string>
+		<string>nplayer-https</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>يتصل موج بالشاشة وخوادم الوسائط في الشبكة المحلية.</string>

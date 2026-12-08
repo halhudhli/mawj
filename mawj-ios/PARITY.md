@@ -76,11 +76,11 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 |---|---|---|---|
 | Sources sheet, filters, badges, RD / TorBox | StreamsView | done | |
 | Stream ranking, hide CAM | switches «ترتيب المصادر حسب الجودة»، «إخفاء نسخ الكام» | done (batch 4) | |
-| Compact stream info | — | missing | |
+| Compact stream info | four lines (الدقة، الصورة، الصوت، الحجم), full addon text when off (batch 8) | done | |
 | Smart source (auto pick) | bestSource | partial | |
 | Play on TV | done | done | |
 | Download | Downloads | done | background URLSession بدل WorkManager |
-| Multi-connection download | — | missing | iOS: parallel ranged URLSession tasks |
+| Multi-connection download | 8 ranged background URLSession parts joined at the end (batch 8) | done | iOS: background URLSession; a part with no resume data starts again |
 
 ## Player
 
@@ -128,9 +128,9 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 
 | Tablet page | Swift | Status |
 |---|---|---|
-| Account, profiles, Trakt, addons, plugins, media servers | account, addons, Trakt, services | partial (plugins, media servers missing) |
-| Appearance: worlds, theme by time, theme studio, splash, fonts, poster customization | worlds, theme studio | partial |
-| Playback, streams, continue watching, homescreen, meta screen settings | — | partial |
+| Account, profiles, Trakt, addons, plugins, media servers | account, addons, Trakt, services; خوادم الوسائط: Jellyfin/Emby sign-in, sources in the list, library browsing (batch 8) | partial (plugins missing: the tablet runs JavaScript scrapers from plugin repositories; iOS would need a JavaScriptCore runtime with the same fetch/cheerio shims — not built) |
+| Appearance: worlds, theme by time, theme studio, splash, fonts, poster customization | worlds, theme studio, شاشة الافتتاحية, الخطوط (bundled + added ttf/otf via CTFontManager), البطاقات (batch 8) | done |
+| Playback, streams, continue watching, homescreen, meta screen settings | التشغيل (incl. external player: VLC, Infuse, Outplayer, nPlayer), متابعة المشاهدة (wide / poster), الرئيسية (hero on/off and style, rows hide / rename / reorder) (batch 8) | partial (meta-screen section toggles, stream badge packs missing) |
 | Notifications | التنبيهات | done (local notifications بدل Android channels) |
 | Downloads, debug logs / crash reader | done | done |
 | ميزات موج (all 147 switches) | 58 switches | partial |

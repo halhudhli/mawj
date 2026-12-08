@@ -24,6 +24,8 @@ enum Feature: String, CaseIterable, Identifiable {
     case islandsChart
     // Tablet parity, batch 7
     case companionVoice, imageSearch, quoteFinder, subtitleTranslate, previouslyOn, fillerGuide, fillerSkip
+    // Tablet parity, batch 8
+    case compactStreamInfo, fastDownload, mediaServers
 
     var id: String { rawValue }
 
@@ -126,6 +128,9 @@ enum Feature: String, CaseIterable, Identifiable {
         case .previouslyOn: "سابقًا في…"
         case .fillerGuide: "دليل الحلقات الحشو"
         case .fillerSkip: "تخطّي الحشو تلقائياً"
+        case .compactStreamInfo: "عرض مختصر لبيانات المصدر"
+        case .fastDownload: "تحميل متعدد الاتصالات"
+        case .mediaServers: "خوادم الوسائط"
         }
     }
 
@@ -228,6 +233,9 @@ enum Feature: String, CaseIterable, Identifiable {
         case .previouslyOn: "عند العودة إلى مسلسل بعد انقطاع، يُعرض قبل الحلقة ملخص قصير للحلقة السابقة دون كشف للأحداث."
         case .fillerGuide: "في الأنمي الطويل تظهر شارة «حشو» أو «مختلط» بجانب رقم الحلقة."
         case .fillerSkip: "عند الانتقال إلى الحلقة التالية تُتخطّى حلقات الحشو وتُشغَّل أول حلقة من القصة الأصلية."
+        case .compactStreamInfo: "تختصر بطاقة المصدر في أربعة أسطر: الدقة، والصورة، والصوت، والحجم. عند الإيقاف يظهر نص الإضافة كاملاً."
+        case .fastDownload: "يُقسَّم الملف الكبير إلى ثمانية أجزاء تُحمَّل معاً ثم تُجمع، فيتضاعف التحميل من الخدمات التي تسمح بذلك."
+        case .mediaServers: "مصادر من خوادم Jellyfin وEmby في قائمة المصادر، وتصفّح مكتباتها."
         }
     }
 
@@ -271,6 +279,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .companionVoice, .previouslyOn: .title
         case .imageSearch, .quoteFinder: .discover
         case .subtitleTranslate, .fillerGuide, .fillerSkip: .playback
+        case .compactStreamInfo, .fastDownload, .mediaServers: .playback
         }
     }
 }
@@ -447,7 +456,7 @@ final class Store {
                              "watchLog", "ratings", "tiers", "tierItems", "monthGoal", "eveningHour", "notes",
                              "collections", "nav.movies", "nav.series", "nav.lists", "nav.hideOnScroll", "nav.badges", "live.nav",
                              "live.playlists", "live.favorites", "live.epg", "settings.playback", "settings.home", "settings.posters",
-                             "settings.splash", "settings.font", "servers.media"]
+                             "settings.splash", "settings.font", "servers.media"] + AppSettings.backupKeys
 
     /// Re-reads everything after a backup is restored.
     func reloadFromDefaults() {

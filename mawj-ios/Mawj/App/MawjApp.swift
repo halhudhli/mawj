@@ -180,6 +180,9 @@ enum Route: Hashable {
     case folderEdit(String, String)
     case navSettings
     case liveSources
+    case settingsPage(String)
+    case mediaServers
+    case serverBrowse(String)
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

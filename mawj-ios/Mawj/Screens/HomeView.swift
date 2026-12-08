@@ -24,11 +24,14 @@ struct HomeView: View {
     }
 
     private var stage: Bool { store.feature(.mawjStage) }
+    private var fullBleed: Bool { stage && !hero.isEmpty && AppSettings.shared.showHero && AppSettings.shared.heroStyle == "fullBleed" }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: stage ? 30 : 26) {
-                if stage && !hero.isEmpty {
+                if !AppSettings.shared.showHero {
+                    header
+                } else if stage && !hero.isEmpty && AppSettings.shared.heroStyle == "fullBleed" {
                     // «واجهة موج الجديدة»: the stage runs from the top edge, as on the tablet.
                     StageHero(items: hero, index: $heroIndex)
                 } else {
@@ -94,11 +97,11 @@ struct HomeView: View {
                 }
                 if type == nil && stage && store.feature(.countdown) { NextStrip() }
             }
-            .padding(.top, stage && !hero.isEmpty ? 0 : 12)
+            .padding(.top, fullBleed ? 0 : 12)
             .padding(.bottom, 12)
         }
         .scrollIndicators(.hidden)
-        .ignoresSafeArea(edges: stage && !hero.isEmpty ? .top : [])
+        .ignoresSafeArea(edges: fullBleed ? .top : [])
         .toolbar(.hidden, for: .navigationBar)
         .task(id: "\(store.catalogVersion)|\(type ?? "all")") { await load() }
         .refreshable { await load() }
@@ -124,6 +127,8 @@ struct HomeView: View {
         } else {
             rows = type.map { t in all.filter { $0.type == t } } ?? all
         }
+        // «الرئيسية» settings: the chosen order, hidden rows and names.
+        rows = AppSettings.shared.arrange(rows)
         hero = []
         loaded = true
     }
@@ -285,7 +290,30 @@ struct ContinueRow: View {
         }
     }
 
-    private func card(_ item: Progress) -> some View {
+    @ViewBuilder private func card(_ item: Progress) -> some View {
+        if AppSettings.shared.continueStyle == "poster" { posterCard(item) } else { wideCard(item) }
+    }
+
+    /// «ملصق»: the poster first, with the time left and the progress under it.
+    private func posterCard(_ item: Progress) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack(alignment: .bottom) {
+                RemoteImage(url: item.meta.poster ?? item.meta.background).frame(width: 130, height: 195)
+                LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
+                VStack(spacing: 6) {
+                    Text(item.remainingLabel).font(MawjFont.body(11)).foregroundStyle(.white.opacity(0.9))
+                    ProgressView(value: item.fraction).tint(p.accent)
+                }
+                .padding(10)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Text(item.meta.name).font(MawjFont.body(13)).foregroundStyle(p.ink).lineLimit(1)
+            if item.season > 0 { Text("م\(item.season) · ح\(item.episode)").font(MawjFont.body(11)).foregroundStyle(p.muted) }
+        }
+        .frame(width: 130)
+    }
+
+    private func wideCard(_ item: Progress) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .bottom) {
                 RemoteImage(url: item.meta.background ?? item.meta.poster)

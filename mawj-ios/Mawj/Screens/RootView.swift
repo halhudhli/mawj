@@ -8,6 +8,9 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    /// «شاشة الافتتاحية» at launch (its switch and length are in the settings).
+    @State private var splashing = AppSettings.shared.splash
+
     /// The widest iPhone (Pro Max) in points.
     static let phoneWidth: CGFloat = 440
 
@@ -55,6 +58,11 @@ struct RootView: View {
                     }
                     .frame(maxWidth: Self.phoneWidth)
                     .frame(maxWidth: .infinity)
+            }
+            if splashing {
+                MawjSplash(seconds: AppSettings.shared.splashSeconds) { withAnimation(.easeOut(duration: 0.5)) { splashing = false } }
+                    .transition(.opacity)
+                    .zIndex(10)
             }
             if let toast = model.toast {
                 VStack {
@@ -158,6 +166,9 @@ struct RootView: View {
         case .folderEdit(let c, let f): FolderEditView(collectionId: c, folderId: f)
         case .navSettings: NavSettingsView()
         case .liveSources: LiveTvSourcesView()
+        case .settingsPage(let key): SettingsPageView(key: key)
+        case .mediaServers: MediaServersView()
+        case .serverBrowse(let id): ServerBrowseView(serverId: id)
         }
     }
 }

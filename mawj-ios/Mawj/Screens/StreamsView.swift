@@ -65,6 +65,7 @@ struct StreamsView: View {
                             .contextMenu {
                                 if !s.isTorrent {
                                     Button("تحميل", systemImage: "arrow.down.circle") {
+                                        Downloads.shared.multiConnection = store.feature(.fastDownload)
                                         Downloads.shared.start(meta: pick.meta, episode: pick.episode, stream: s)
                                         model.show("بدأ التحميل. يُتابع من الإعدادات ← التحميلات.")
                                     }
@@ -137,15 +138,21 @@ struct StreamsView: View {
                 Spacer()
                 Text(s.addonName).font(MawjFont.body(11)).foregroundStyle(p.muted).lineLimit(1)
             }
-            Text(s.releaseLine).font(MawjFont.body(14).weight(.semibold)).foregroundStyle(p.ink).lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 12) {
-                if let size = s.sizeLabel { Label(size, systemImage: "internaldrive") }
-                if let a = s.audio { Label(a, systemImage: "speaker.wave.2") }
-                if let seeds = s.seeders { Label("\(seeds)", systemImage: "person.2") }
+            if store.feature(.compactStreamInfo) {
+                // «عرض مختصر لبيانات المصدر»: four lines (resolution, picture, sound, size).
+                VStack(alignment: .leading, spacing: 3) {
+                    infoLine("الدقة", [s.qualityLabel, s.hdrLabel].compactMap { $0 }.joined(separator: " · "))
+                    infoLine("الصورة", [s.source, s.codec, s.tenBit ? "10-bit" : nil].compactMap { $0 }.joined(separator: " · "))
+                    infoLine("الصوت", s.audio ?? "")
+                    infoLine("الحجم", [s.sizeLabel, s.seeders.map { "\($0) مُرسل" }].compactMap { $0 }.joined(separator: " · "))
+                }
+                if [s.qualityLabel, s.source, s.codec, s.audio, s.sizeLabel].allSatisfy({ $0 == nil }) {
+                    Text(s.releaseLine).font(MawjFont.body(13).weight(.semibold)).foregroundStyle(p.ink).lineLimit(2)
+                }
+            } else {
+                Text(s.title.isEmpty ? s.name : s.title).font(MawjFont.body(13)).foregroundStyle(p.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(MawjFont.body(11))
-            .foregroundStyle(p.muted)
             if let f = s.file { Text(f).font(.system(size: 10, design: .monospaced)).foregroundStyle(p.muted.opacity(0.8)).lineLimit(1) }
         }
         .padding(14)
@@ -153,7 +160,29 @@ struct StreamsView: View {
         .environment(\.layoutDirection, .rightToLeft)
     }
 
+    @ViewBuilder private func infoLine(_ label: String, _ value: String) -> some View {
+        if !value.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(label).font(MawjFont.body(11)).foregroundStyle(p.muted).frame(width: 46, alignment: .leading)
+                Text(value).font(MawjFont.body(13).weight(.semibold)).foregroundStyle(p.ink).lineLimit(1)
+            }
+        }
+    }
+
     private func load() async {
+        // «خوادم الوسائط»: the title on a Jellyfin or Emby server comes first.
+        if store.feature(.mediaServers) && !MediaServers.shared.servers.isEmpty {
+            Task {
+                let found = await MediaServers.shared.streams(imdb: pick.meta.id, episode: pick.episode)
+                guard !found.isEmpty else { return }
+                withAnimation(.spring(response: 0.4)) {
+                    for s in found {
+                        groups[s.addonName, default: []].append(s)
+                        if !order.contains(s.addonName) { order.insert(s.addonName, at: 0) }
+                    }
+                }
+            }
+        }
         let addons = await Addons.streamAddons(type: pick.meta.type, videoId: pick.videoId, urls: store.activeAddonUrls)
         pending = Set(addons.map(\.name))
         await withTaskGroup(of: Void.self) { group in
@@ -213,6 +242,13 @@ struct StreamsView: View {
 
     private func startPlaying(_ s: Stream) {
         store.rememberSource(pick.meta.id, s)
+        // «مشغّل خارجي»: an installed player takes web links.
+        let ext = AppSettings.shared.externalPlayer
+        if !ext.isEmpty, s.url.hasPrefix("http"), let u = ExternalPlayer.url(ext, stream: s.url), UIApplication.shared.canOpenURL(u) {
+            dismiss()
+            UIApplication.shared.open(u)
+            return
+        }
         let start = store.position(for: pick.videoId)
         let req = PlayRequest(meta: pick.meta, videoId: pick.videoId, episode: pick.episode, stream: s, startMs: start, next: pick.next)
         dismiss()
