@@ -4,6 +4,7 @@ import SwiftUI
 /// on the start side on iPad), the streams sheet and the player.
 struct RootView: View {
     @Environment(Store.self) private var store
+    @Environment(Account.self) private var account
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -51,6 +52,12 @@ struct RootView: View {
                 .presentationBackground(.ultraThinMaterial)
                 .presentationCornerRadius(28)
         }
+        .sheet(isPresented: Binding(get: { account.needsProfilePick }, set: { account.needsProfilePick = $0 })) {
+            ProfilePickSheet()
+                .environment(\.mawj, palette)
+                .presentationDetents([.medium])
+                .presentationBackground(.ultraThinMaterial)
+        }
         .fullScreenCover(item: $model.playing) { req in
             PlayerScreen(request: req)
                 .environment(\.mawj, palette)
@@ -90,6 +97,9 @@ struct RootView: View {
         case .features: FeaturesView()
         case .advanced: AdvancedView()
         case .account: AccountView()
+        case .services: ServicesView()
+        case .downloads: DownloadsView()
+        case .profile: ProfileView()
         }
     }
 }

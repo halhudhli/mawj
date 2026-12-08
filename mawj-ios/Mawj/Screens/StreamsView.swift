@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// المصادر: every addon is asked by itself and its answers appear as they come, best first.
 struct StreamsView: View {
@@ -12,6 +13,8 @@ struct StreamsView: View {
     @State private var pending: Set<String> = []
     @State private var failed: Set<String> = []
     @State private var filter: String? = nil
+    @State private var resolving: String?
+    private let debrid = RealDebrid.configured
 
     private var all: [Stream] {
         order.flatMap { groups[$0] ?? [] }
@@ -23,6 +26,7 @@ struct StreamsView: View {
                 return a.sizeBytes > b.sizeBytes
             }
             .filter { $0.source != "CAM" }
+            .filter { debrid || !$0.isTorrent }
     }
 
     var body: some View {
@@ -30,6 +34,22 @@ struct StreamsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header
+                    if let local = Downloads.shared.file(for: pick.videoId) {
+                        Button {
+                            let st = Stream(addonName: "التحميلات", url: local.path, name: "ملف محفوظ", title: local.lastPathComponent)
+                            startPlaying(st)
+                        } label: {
+                            Label("تشغيل من التحميلات", systemImage: "arrow.down.circle.fill")
+                                .font(MawjFont.body(15).weight(.semibold)).foregroundStyle(p.onAccent)
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .background(p.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                    if !RealDebrid.configured && groups.values.contains(where: { $0.contains(where: \.isTorrent) }) {
+                        Text("بعض المصادر تورنت وتحتاج ربط Real-Debrid من الإعدادات ← الخدمات.")
+                            .font(MawjFont.body(12)).foregroundStyle(p.muted)
+                    }
                     if order.count > 1 { addonFilter }
                     let list = all
                     if list.isEmpty && pending.isEmpty {
@@ -39,6 +59,15 @@ struct StreamsView: View {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                         Button { play(s) } label: { row(s, best: i == 0 && store.feature(.bestSource) && filter == nil) }
                             .buttonStyle(PressStyle())
+                            .contextMenu {
+                                if !s.isTorrent {
+                                    Button("تحميل", systemImage: "arrow.down.circle") {
+                                        Downloads.shared.start(meta: pick.meta, episode: pick.episode, stream: s)
+                                        model.show("بدأ التحميل. يُتابع من الإعدادات ← التحميلات.")
+                                    }
+                                }
+                                Button("نسخ الرابط", systemImage: "doc.on.doc") { UIPasteboard.general.string = s.url }
+                            }
                             .riseIn(delay: min(0.25, Double(i) * 0.02))
                     }
                     if !pending.isEmpty {
@@ -93,7 +122,9 @@ struct StreamsView: View {
     private func row(_ s: Stream, best: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
+                if resolving == s.id { ProgressView().tint(p.accent).controlSize(.small) }
                 if best { Chip(text: "✦ الأفضل", strong: true) }
+                if s.isTorrent { Chip(text: "RD") }
                 if let q = s.qualityLabel { Chip(text: q, strong: !best && s.quality >= 2160) }
                 if let h = s.hdrLabel { Chip(text: h) }
                 if s.cached { Chip(text: "⚡ فوري") }
@@ -117,7 +148,7 @@ struct StreamsView: View {
     }
 
     private func load() async {
-        let addons = await Addons.streamAddons(type: pick.meta.type, videoId: pick.videoId, urls: store.addonUrls)
+        let addons = await Addons.streamAddons(type: pick.meta.type, videoId: pick.videoId, urls: store.activeAddonUrls)
         pending = Set(addons.map(\.name))
         await withTaskGroup(of: Void.self) { group in
             for a in addons {
@@ -141,6 +172,30 @@ struct StreamsView: View {
 
     private func play(_ s: Stream) {
         Haptic.tap(store)
+        if s.isTorrent {
+            guard resolving == nil else { return }
+            resolving = s.id
+            Task {
+                let r = await RealDebrid.resolve(magnet: s.url, fileIdx: s.fileIdx)
+                resolving = nil
+                switch r {
+                case .success(let direct):
+                    var d = s
+                    d = Stream(addonName: s.addonName, url: direct, name: s.name, title: s.title, headers: [:], quality: s.quality, hdr: s.hdr,
+                               dolbyVision: s.dolbyVision, sizeLabel: s.sizeLabel, sizeBytes: s.sizeBytes, bingeGroup: s.bingeGroup, source: s.source,
+                               codec: s.codec, tenBit: s.tenBit, hdrLabel: s.hdrLabel, audio: s.audio, cached: true, seeders: s.seeders, file: s.file)
+                    startPlaying(d)
+                case .failure(.notReady): model.show("هذا المصدر غير جاهز في Real-Debrid بعد.")
+                case .failure(.noKey): model.show("يلزم ربط Real-Debrid من الإعدادات ← الخدمات.")
+                case .failure: model.show("تعذّر تجهيز المصدر من Real-Debrid.")
+                }
+            }
+            return
+        }
+        startPlaying(s)
+    }
+
+    private func startPlaying(_ s: Stream) {
         store.rememberSource(pick.meta.id, s)
         let start = store.position(for: pick.videoId)
         let req = PlayRequest(meta: pick.meta, videoId: pick.videoId, episode: pick.episode, stream: s, startMs: start, next: pick.next)

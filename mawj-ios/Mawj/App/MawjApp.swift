@@ -20,8 +20,13 @@ struct MawjApp: App {
                 .environment(\.locale, Locale(identifier: "ar"))
                 .task {
                     account.attach(store)
+                    store.onLibraryChange = { [weak account] m, adding in
+                        if adding { account?.pushLibrary(add: m) } else { account?.pushLibrary(remove: m) }
+                    }
                     CrashLog.shared.start(enabled: store.feature(.crashReader))
+                    _ = Downloads.shared
                     await account.syncNow()
+                    if let v = await UpdateCheck.newer() { model.show("نسخة جديدة \(v) متوفرة في إصدار iphone-swift.") }
                 }
                 .onOpenURL { url in model.open(url, store: store) }
         }
@@ -42,6 +47,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         return true
+    }
+
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        Task { @MainActor in Downloads.shared.backgroundDone = completionHandler }
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
@@ -105,6 +114,9 @@ enum Route: Hashable {
     case features
     case advanced
     case account
+    case services
+    case downloads
+    case profile
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

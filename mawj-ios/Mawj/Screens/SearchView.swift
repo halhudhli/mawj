@@ -63,7 +63,7 @@ struct SearchView: View {
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
             searching = true
-            let found = await Addons.search(q, urls: store.addonUrls)
+            let found = await Addons.search(q, urls: store.activeAddonUrls)
             guard !Task.isCancelled else { return }
             results = found
             searching = false

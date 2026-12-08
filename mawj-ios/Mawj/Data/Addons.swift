@@ -153,7 +153,14 @@ enum Addons {
     }
 
     static func stream(_ addonName: String, _ o: JSON) -> Stream? {
-        guard let url = o.str("url") else { return nil } // torrents without a link need a torrent engine (later)
+        var link = o.str("url")
+        if link == nil, let hash = o.str("infoHash") {
+            // A torrent: kept as a magnet, played through Real-Debrid when it is set up.
+            let trackers = (o.strList("sources") ?? []).filter { $0.hasPrefix("tracker:") }.prefix(6)
+                .map { "&tr=" + Http.enc(String($0.dropFirst("tracker:".count))) }.joined()
+            link = "magnet:?xt=urn:btih:\(hash)" + trackers
+        }
+        guard let url = link else { return nil }
         let name = o.str("name") ?? addonName
         let title = o.str("title") ?? o.str("description") ?? ""
         let hints = o.obj("behaviorHints")
@@ -211,7 +218,7 @@ enum Addons {
                       headers: headers, quality: quality, hdr: text.contains("hdr"), dolbyVision: dv,
                       sizeLabel: bytes > 0 ? formatSize(bytes) : nil, sizeBytes: bytes, bingeGroup: hints?.str("bingeGroup"),
                       source: source, codec: codec, tenBit: has(text, "10[- ]?bit"), hdrLabel: hdrLabel,
-                      audio: audio.isEmpty ? nil : audio, cached: cached, seeders: seeders, file: file)
+                      audio: audio.isEmpty ? nil : audio, cached: cached, seeders: seeders, file: file, fileIdx: o.int("fileIdx"))
     }
 
     private static func parseSize(_ text: String) -> Int64 {

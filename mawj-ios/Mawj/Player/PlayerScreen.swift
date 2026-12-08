@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 /// Drives one playback: the mpv controller, its polled state, progress saving and the next episode.
@@ -23,6 +24,15 @@ final class PlayerModel: PlayerSystemControlHandler {
     var zoomFill = false
     var nextCountdown: Int? = nil
     var scrubbing = false
+    var chapters: [(title: String, time: Double)] = []
+    var skips: [SkipSegment] = []
+    var activeSkip: SkipSegment? = nil
+    var stalled = false
+    var subtitleFont = "auto"
+    var kidsStop = false
+    @ObservationIgnored private var loadingSince = Date()
+    @ObservationIgnored private var scrobbling = false
+    @ObservationIgnored private var dismissedSkips: Set<String> = []
 
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastSaved = Date.distantPast
@@ -49,12 +59,16 @@ final class PlayerModel: PlayerSystemControlHandler {
             vc.setStringProperty("hwdec", "no")
         }
         subDelay = store.subDelay(request.meta.id)
+        vc.setStringProperty("sub-codepage", "auto")
+        subtitleFont = UserDefaults.standard.string(forKey: "subFont") ?? "auto"
+        applySubtitleFont()
         applySubtitleLook()
         load(request)
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
         Task { await fetchAddonSubtitles() }
+        Task { await fetchSkips() }
     }
 
     private func load(_ req: PlayRequest) {
@@ -69,9 +83,20 @@ final class PlayerModel: PlayerSystemControlHandler {
         autoSubPicked = false
         ended = false
         loading = true
+        loadingSince = Date()
+        chapters = []
+        stalled = false
+    }
+
+    private var percent: Double { duration > 0 ? Double(position) / Double(duration) * 100 : 0 }
+
+    private func scrobble(_ action: String) {
+        guard store?.feature(.trakt) ?? false, !(store?.privateMode ?? false) else { return }
+        Trakt.shared.scrobble(action, meta: request.meta, episode: request.episode, progress: percent)
     }
 
     func stop() {
+        if scrobbling { scrobble("stop"); scrobbling = false }
         save(force: true)
         countdownTask?.cancel()
         timer?.invalidate()
@@ -93,9 +118,19 @@ final class PlayerModel: PlayerSystemControlHandler {
         if audioTracks.count != vc.audioTracks.count || audioTracks.map(\.selected) != vc.audioTracks.map(\.selected) { audioTracks = vc.audioTracks }
         if subtitleTracks.count != vc.subtitleTracks.count || subtitleTracks.map(\.selected) != vc.subtitleTracks.map(\.selected) { subtitleTracks = vc.subtitleTracks }
         pickArabicIfNeeded()
+        if chapters.isEmpty && duration > 0 && !loading { chapters = vc.chapterList() }
+        // «منع تعليق الفيديو»: a source that keeps loading gets an offer to pick another.
+        if loading && error.isEmpty { if Date().timeIntervalSince(loadingSince) > 20 { stalled = true } } else { loadingSince = Date(); if stalled && !loading { stalled = false } }
+        updateSkip()
+        if playing && !loading, let store {
+            store.addWatchTime(0.25)
+            if store.kidsTimeUp { vc.pausePlayback(); playing = false; kidsStop = true }
+        }
+        if playing && !loading && duration > 0 && !scrobbling { scrobbling = true; scrobble("start") }
         if Date().timeIntervalSince(lastSaved) > 15 && playing { save() }
         if vc.isPlayerEnded && !ended {
             ended = true
+            if scrobbling { scrobble("stop"); scrobbling = false }
             save(force: true)
             startNextCountdown()
         }
@@ -124,7 +159,7 @@ final class PlayerModel: PlayerSystemControlHandler {
     // MARK: controls
 
     func togglePlay() {
-        if playing { vc.pausePlayback(); save(force: true) } else { vc.playPlayback() }
+        if playing { vc.pausePlayback(); save(force: true); if scrobbling { scrobble("pause"); scrobbling = false } } else { vc.playPlayback() }
         playing.toggle()
     }
 
@@ -143,6 +178,68 @@ final class PlayerModel: PlayerSystemControlHandler {
     func selectSubtitle(_ t: TrackInfo?) {
         autoSubPicked = true
         vc.selectSubtitle(t?.id ?? -1)
+        // «ذاكرة كل مسلسل»: the language picked here is tried first next time for this title.
+        UserDefaults.standard.set(t?.lang ?? "off", forKey: "sublang:\(request.meta.id)")
+    }
+
+    func addSubtitleFile(_ url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("sub-\(UUID().uuidString.prefix(6))-\(url.lastPathComponent)")
+        do {
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.copyItem(at: url, to: dest)
+            autoSubPicked = true
+            vc.addSubtitleUrl(dest.path)
+        } catch {}
+    }
+
+    static let subtitleFonts: [(key: String, title: String, file: String?)] = [
+        ("auto", "تلقائي", nil),
+        ("cairo", "القاهرة", "luxo_cairo_regular.ttf"),
+        ("thmanyah", "ثمانية", "luxo_thmanyah.otf"),
+        ("katibeh", "كاتبة", "luxo_katibeh.ttf"),
+    ]
+
+    func setSubtitleFont(_ key: String) {
+        subtitleFont = key
+        UserDefaults.standard.set(key, forKey: "subFont")
+        applySubtitleFont()
+    }
+
+    private func applySubtitleFont() {
+        guard let f = Self.subtitleFonts.first(where: { $0.key == subtitleFont })?.file,
+              let path = Bundle.main.path(forResource: (f as NSString).deletingPathExtension, ofType: (f as NSString).pathExtension) else {
+            vc.setSubtitleFontPath("")
+            return
+        }
+        vc.setSubtitleFontPath(path)
+    }
+
+    func seekChapter(_ time: Double) { seek(to: Int64(time * 1000)) }
+
+    // MARK: skip intro / recap / credits (IntroDB)
+
+    private func fetchSkips() async {
+        guard store?.feature(.skipIntro) ?? false else { return }
+        skips = await SkipSegments.fetch(imdb: request.meta.id, season: request.episode?.season, episode: request.episode?.number)
+    }
+
+    private func updateSkip() {
+        let t = Double(position) / 1000
+        let now = skips.first { t >= $0.start && t < $0.end - 1 && !dismissedSkips.contains($0.id) }
+        if now?.id != activeSkip?.id { activeSkip = now }
+    }
+
+    func skip() {
+        guard let s = activeSkip else { return }
+        dismissedSkips.insert(s.id)
+        activeSkip = nil
+        if s.kind == "outro", request.next != nil, store?.feature(.autoNext) ?? false {
+            Task { await playNext() }
+        } else {
+            seek(to: Int64(s.end * 1000))
+        }
     }
 
     func addSubtitle(_ s: Subtitle) {
@@ -165,7 +262,7 @@ final class PlayerModel: PlayerSystemControlHandler {
 
     private func fetchAddonSubtitles() async {
         guard let store else { return }
-        let list = await Addons.subtitles(type: request.meta.type, videoId: request.videoId, urls: store.addonUrls)
+        let list = await Addons.subtitles(type: request.meta.type, videoId: request.videoId, urls: store.activeAddonUrls)
         let pref = store.preferredSubtitle
         addonSubtitles = list.sorted { a, b in
             let pa = a.lang.lowercased().hasPrefix(pref), pb = b.lang.lowercased().hasPrefix(pref)
@@ -177,7 +274,9 @@ final class PlayerModel: PlayerSystemControlHandler {
     /// subtitle) is turned on by itself.
     private func pickArabicIfNeeded() {
         guard !autoSubPicked, let store, store.feature(.arabicSubtitlesFirst), !loading, duration > 0 else { return }
-        let pref = store.preferredSubtitle
+        let remembered = UserDefaults.standard.string(forKey: "sublang:\(request.meta.id)")
+        if remembered == "off" { autoSubPicked = true; return }
+        let pref = (remembered?.isEmpty == false ? remembered! : store.preferredSubtitle).lowercased()
         func isPref(_ lang: String) -> Bool {
             let l = lang.lowercased()
             return l.hasPrefix(pref) || (pref == "ar" && (l.hasPrefix("ara") || l.contains("arab")))
@@ -219,7 +318,7 @@ final class PlayerModel: PlayerSystemControlHandler {
         countdownTask?.cancel()
         nextCountdown = nil
         loading = true
-        let addons = await Addons.streamAddons(type: request.meta.type, videoId: next.id, urls: store.addonUrls)
+        let addons = await Addons.streamAddons(type: request.meta.type, videoId: next.id, urls: store.activeAddonUrls)
         var candidates: [Stream] = []
         // The same addon first (same release group across episodes), then the others.
         let same = request.stream.addonName
@@ -234,7 +333,7 @@ final class PlayerModel: PlayerSystemControlHandler {
             ?? candidates.filter { $0.addonName == request.stream.addonName }.max { $0.quality < $1.quality }
             ?? candidates.max { $0.quality < $1.quality }
         guard let pick else { loading = false; return }
-        let meta = await Addons.meta(type: request.meta.type, id: request.meta.id, urls: store.addonUrls)
+        let meta = await Addons.meta(type: request.meta.type, id: request.meta.id, urls: store.activeAddonUrls)
         var after: Episode? = nil
         if let vids = meta?.videos, let i = vids.firstIndex(where: { $0.id == next.id }), i + 1 < vids.count { after = vids[i + 1] }
         store.rememberSource(request.meta.id, pick)
@@ -242,8 +341,11 @@ final class PlayerModel: PlayerSystemControlHandler {
         position = 0
         duration = 0
         addonSubtitles = []
+        skips = []
+        dismissedSkips = []
         load(request)
         await fetchAddonSubtitles()
+        await fetchSkips()
     }
 }
 
@@ -266,8 +368,24 @@ struct PlayerScreen: View {
     @State private var hideTask: Task<Void, Never>?
     @State private var panel: Panel?
     @State private var seekFlash: Int? = nil
+    @State private var locked = false
+    @State private var importing = false
+    @Environment(AppModel.self) private var app
 
-    enum Panel: String, Identifiable { case subtitles, audio, speed; var id: String { rawValue } }
+    enum Panel: String, Identifiable {
+        case subtitles, audio, speed, more, chapters, fonts
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .subtitles: "الترجمة"
+            case .audio: "الصوت"
+            case .speed: "السرعة"
+            case .more: "المزيد"
+            case .chapters: "الفصول"
+            case .fonts: "خط الترجمة"
+            }
+        }
+    }
 
     init(request: PlayRequest) {
         self.request = request
@@ -285,12 +403,27 @@ struct PlayerScreen: View {
             }
             if !model.error.isEmpty { errorCard }
             if let flash = seekFlash { seekBubble(flash) }
-            if chrome { controls.transition(.opacity) }
+            if chrome && !locked { controls.transition(.opacity) }
+            if chrome && locked { lockedBadge.transition(.opacity) }
+            if let s = model.activeSkip, !locked { skipButton(s).transition(.move(edge: .bottom).combined(with: .opacity)) }
+            if model.stalled && store.feature(.stallGuard) && model.error.isEmpty { stallCard }
+            if model.kidsStop {
+                VStack(spacing: 12) {
+                    Image(systemName: "moon.zzz.fill").font(.largeTitle).foregroundStyle(p.accent)
+                    Text("انتهى وقت المشاهدة لليوم").font(MawjFont.heading(20)).foregroundStyle(.white)
+                    GoldButton(title: "إغلاق", symbol: "xmark") { close() }
+                }
+                .padding(28).mawjGlass(radius: 28)
+            }
             if let n = model.nextCountdown { nextCard(n) }
             if let panel { side(panel).transition(.move(edge: .leading).combined(with: .opacity)) }
         }
         .animation(.easeInOut(duration: 0.25), value: chrome)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: panel)
+        .animation(.spring(response: 0.4), value: model.activeSkip)
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
+            if case .success(let url) = result { model.addSubtitleFile(url) }
+        }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .environment(\.layoutDirection, .rightToLeft)
@@ -311,9 +444,9 @@ struct PlayerScreen: View {
         HStack(spacing: 0) {
             // In RTL the first area is on the right: double tap there jumps forward.
             Color.clear.contentShape(Rectangle())
-                .onTapGesture(count: 2) { jump(10) }
+                .onTapGesture(count: 2) { if !locked { jump(10) } }
             Color.clear.contentShape(Rectangle())
-                .onTapGesture(count: 2) { jump(-10) }
+                .onTapGesture(count: 2) { if !locked { jump(-10) } }
         }
         .simultaneousGesture(TapGesture().onEnded { toggleChrome() })
         .ignoresSafeArea()
@@ -347,8 +480,61 @@ struct PlayerScreen: View {
             }
             Spacer()
             if let q = model.request.stream.qualityLabel { Chip(text: q) }
+            GlassIconButton(symbol: "lock.open", label: "قفل الشاشة") { locked = true; panel = nil; bump() }
             GlassIconButton(symbol: "pip.enter", label: "صورة داخل صورة") { model.vc.startPictureInPicture(); bump() }
         }
+    }
+
+    private var lockedBadge: some View {
+        VStack {
+            HStack {
+                GlassIconButton(symbol: "lock.fill", label: "فتح القفل", active: true) { locked = false; bump() }
+                Spacer()
+            }
+            Spacer()
+        }
+        .padding(24)
+    }
+
+    private func skipButton(_ s: SkipSegment) -> some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                Button { model.skip(); bump() } label: {
+                    HStack(spacing: 8) {
+                        Text(s.kind == "outro" && model.request.next != nil ? "الحلقة التالية" : s.title).font(MawjFont.body(15).weight(.bold))
+                        Image(systemName: "forward.end.fill")
+                    }
+                    .foregroundStyle(p.onAccent)
+                    .padding(.horizontal, 20).frame(minHeight: 50)
+                    .background(LinearGradient(colors: [p.accentLight, p.accent], startPoint: .top, endPoint: .bottom), in: Capsule())
+                    .shadow(color: p.accent.opacity(0.4), radius: 12)
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, chrome ? 150 : 40)
+    }
+
+    private var stallCard: some View {
+        VStack(spacing: 12) {
+            Text("المصدر بطيء في التحميل").font(MawjFont.heading(18)).foregroundStyle(.white)
+            Text("يمكن الانتظار قليلاً أو اختيار مصدر آخر.").font(MawjFont.body(13)).foregroundStyle(.white.opacity(0.75))
+            HStack(spacing: 12) {
+                GoldButton(title: "مصدر آخر", symbol: "arrow.triangle.swap") {
+                    let pick = StreamPick(meta: model.request.meta, episode: model.request.episode, next: model.request.next)
+                    close()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { app.picking = pick }
+                }
+                Button("انتظار") { model.stalled = false }
+                    .foregroundStyle(.white).frame(minHeight: 48).padding(.horizontal, 18).mawjGlassCapsule()
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: 420)
+        .mawjGlass(radius: 26)
     }
 
     private var centerButtons: some View {
@@ -392,6 +578,7 @@ struct PlayerScreen: View {
                 toolButton("captions.bubble", "الترجمة", .subtitles)
                 toolButton("speaker.wave.2", "الصوت", .audio)
                 toolButton("gauge.with.dots.needle.67percent", "السرعة", .speed)
+                toolButton("ellipsis", "المزيد", .more)
                 GlassIconButton(symbol: model.zoomFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                                 label: "ملء الشاشة", active: model.zoomFill) { model.toggleZoom(); bump() }
                 if model.request.next != nil {
@@ -416,7 +603,7 @@ struct PlayerScreen: View {
             Spacer()
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(which == .subtitles ? "الترجمة" : which == .audio ? "الصوت" : "السرعة")
+                    Text(which.title)
                         .font(MawjFont.heading(20)).foregroundStyle(.white)
                     Spacer()
                     Button { panel = nil } label: { Image(systemName: "xmark").foregroundStyle(.white).frame(width: 44, height: 44) }
@@ -428,6 +615,9 @@ struct PlayerScreen: View {
                         case .subtitles: subtitleList
                         case .audio: audioList
                         case .speed: speedList
+                        case .more: moreList
+                        case .chapters: chapterList
+                        case .fonts: fontList
                         }
                     }
                 }
@@ -478,6 +668,36 @@ struct PlayerScreen: View {
             option(s == 1 ? "عادية" : String(format: "×%.2g", s), selected: abs(Double(model.speed) - s) < 0.01) {
                 model.setSpeed(Float(s))
             }
+        }
+    }
+
+    @ViewBuilder private var moreList: some View {
+        option("ترجمة من ملف…", selected: false) { importing = true }
+        option("خط الترجمة", detail: PlayerModel.subtitleFonts.first { $0.key == model.subtitleFont }?.title, selected: false) { panel = .fonts }
+        if !model.chapters.isEmpty { option("الفصول", detail: "\(model.chapters.count)", selected: false) { panel = .chapters } }
+        option("الأبعاد", detail: model.zoomFill ? "تكبير" : "ملاءمة", selected: model.zoomFill) { model.toggleZoom() }
+        option("صورة داخل صورة", selected: false) { panel = nil; model.vc.startPictureInPicture() }
+        option("قفل الشاشة", selected: false) { panel = nil; locked = true }
+        if model.request.next != nil { option("الحلقة التالية", selected: false) { panel = nil; Task { await model.playNext() } } }
+        option("مصدر آخر", selected: false) {
+            let pick = StreamPick(meta: model.request.meta, episode: model.request.episode, next: model.request.next)
+            close()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { app.picking = pick }
+        }
+    }
+
+    @ViewBuilder private var chapterList: some View {
+        ForEach(Array(model.chapters.enumerated()), id: \.offset) { _, ch in
+            let current = Double(model.position) / 1000 >= ch.time
+            option(ch.title, detail: timeText(Int64(ch.time * 1000)), selected: current && model.chapters.last(where: { Double(model.position) / 1000 >= $0.time })?.time == ch.time) {
+                model.seekChapter(ch.time)
+            }
+        }
+    }
+
+    @ViewBuilder private var fontList: some View {
+        ForEach(PlayerModel.subtitleFonts, id: \.key) { f in
+            option(f.title, selected: model.subtitleFont == f.key) { model.setSubtitleFont(f.key) }
         }
     }
 

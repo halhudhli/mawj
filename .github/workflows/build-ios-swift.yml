@@ -46,15 +46,21 @@ jobs:
           SUPA_URL_SECRET: ${{ secrets.NUVIO_SUPABASE_URL }}
           SUPA_KEY_SECRET: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
           TMDB_SECRET: ${{ secrets.TMDB_API_KEY }}
+          INTRODB_SECRET: ${{ secrets.INTRODB_API_URL }}
+          TRAKT_ID_SECRET: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_SECRET_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
         run: |
           url="${SUPA_URL_SECRET:-$(grep -o 'NUVIO_SUPABASE_URL", "[^"]*' composeApp/build.gradle.kts | sed 's/.*"//')}"
           key="${SUPA_KEY_SECRET:-$(grep -o 'NUVIO_SUPABASE_ANON_KEY", "[^"]*' composeApp/build.gradle.kts | sed 's/.*"//')}"
-          echo "account url length ${#url}, key length ${#key}, tmdb key length ${#TMDB_SECRET}"
+          echo "account url length ${#url}, key length ${#key}, tmdb key length ${#TMDB_SECRET}, introdb length ${#INTRODB_SECRET}, trakt id length ${#TRAKT_ID_SECRET}"
           # In .xcconfig files «//» starts a comment, so it is written as «/$()/».
           {
             echo "MAWJ_SUPA_URL = ${url//\/\//\/\$()\/}"
             echo "MAWJ_SUPA_KEY = ${key}"
             echo "MAWJ_TMDB_KEY = ${TMDB_SECRET}"
+            echo "MAWJ_INTRODB_URL = ${INTRODB_SECRET//\/\//\/\$()\/}"
+            echo "MAWJ_TRAKT_ID = ${TRAKT_ID_SECRET}"
+            echo "MAWJ_TRAKT_SECRET = ${TRAKT_SECRET_SECRET}"
             echo "MARKETING_VERSION = 1.0.${{ github.run_number }}"
             echo "CURRENT_PROJECT_VERSION = ${{ github.run_number }}"
           } > mawj-ios/Config/Mawj.xcconfig

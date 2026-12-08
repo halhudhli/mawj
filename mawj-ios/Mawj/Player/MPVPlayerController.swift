@@ -2324,3 +2324,21 @@ final class MPVPlayerViewController: UIViewController {
 
 // MARK: - Bridge Creator (implements Kotlin protocol)
 
+
+// MARK: - Mawj additions
+
+extension MPVPlayerViewController {
+    /// The file's chapters (title and start in seconds), read from mpv.
+    func chapterList() -> [(title: String, time: Double)] {
+        let count = Int(getString("chapter-list/count") ?? "") ?? 0
+        guard count > 0 else { return [] }
+        return (0..<min(count, 200)).map { i in
+            let t = Double(getString("chapter-list/\(i)/time") ?? "") ?? 0
+            let title = getString("chapter-list/\(i)/title") ?? ""
+            return (title.isEmpty ? "الفصل \(i + 1)" : title, t)
+        }
+    }
+
+    /// Any mpv property as text (for small reads such as the cache state).
+    func property(_ name: String) -> String? { getString(name) }
+}

@@ -16,6 +16,13 @@ enum Config {
 
     static var supaKey: String { value("MawjSupaKey") }
     static var tmdbKey: String { value("MawjTmdbKey") }
+    static var introDbURL: String {
+        var u = value("MawjIntroDbURL")
+        while u.hasSuffix("/") { u.removeLast() }
+        return u
+    }
+    static var traktId: String { value("MawjTraktId") }
+    static var traktSecret: String { value("MawjTraktSecret") }
 }
 
 /// Small Keychain store for the account tokens.
@@ -54,6 +61,11 @@ final class Account {
     private(set) var email: String?
     private(set) var syncing = false
     private(set) var lastSync: Date?
+    private(set) var profiles: [NuvioProfile] = []
+    /// The profile in use (1 = the main one).
+    private(set) var profileIndex: Int = 1
+    /// Set when the account has several profiles and none has been picked on this device yet.
+    var needsProfilePick = false
 
     @ObservationIgnored private let d = UserDefaults.standard
     @ObservationIgnored private weak var store: Store?
@@ -63,7 +75,16 @@ final class Account {
 
     init() {
         email = d.string(forKey: "account.email")
+        profileIndex = max(1, d.integer(forKey: "account.profile"))
+        if let data = d.data(forKey: "account.profiles"), let list = try? JSONDecoder().decode([NuvioProfile].self, from: data) {
+            profiles = list
+        }
     }
+
+    var activeProfile: NuvioProfile? { profiles.first { $0.index == profileIndex } }
+
+    /// The profile whose addons are used (a profile can share the main profile's addons).
+    private var addonProfile: Int { (activeProfile?.usesPrimaryAddons ?? false) ? 1 : profileIndex }
 
     func attach(_ store: Store) { self.store = store }
 
@@ -95,16 +116,135 @@ final class Account {
         Keychain.set(nil, for: "refresh")
         d.removeObject(forKey: "account.expires")
         d.removeObject(forKey: "account.email")
+        d.removeObject(forKey: "account.profile")
+        d.removeObject(forKey: "account.profiles")
         email = nil
+        profiles = []
+        profileIndex = 1
     }
 
     func syncNow() async {
         guard signedIn, let store, store.feature(.syncAccount), !syncing else { return }
         syncing = true
         defer { syncing = false }
+        await pullProfiles()
         await pullAddons()
         await pullProgress()
+        await pullLibrary()
         lastSync = Date()
+    }
+
+    // MARK: profiles
+
+    func pullProfiles() async {
+        guard let token = await token() else { return }
+        let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_pull_profiles", headers: auth(token), body: [String: Any]())
+        guard (200..<300).contains(code), let rows = body as? [JSON] else { return }
+        let list = rows.compactMap(NuvioProfile.init(json:)).sorted { $0.index < $1.index }
+        profiles = list
+        if let data = try? JSONEncoder().encode(list) { d.set(data, forKey: "account.profiles") }
+        if list.count > 1 && d.object(forKey: "account.profile") == nil { needsProfilePick = true }
+        if !list.contains(where: { $0.index == profileIndex }) { profileIndex = list.first?.index ?? 1 }
+    }
+
+    /// Switches profile; a locked profile needs its PIN (checked by the server). Returns a message on failure.
+    func selectProfile(_ p: NuvioProfile, pin: String? = nil) async -> String? {
+        if p.pinEnabled {
+            guard let pin, !pin.isEmpty else { return "يلزم الرمز السري لهذا الملف." }
+            guard let token = await token() else { return "تعذّر الاتصال." }
+            let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/rpc/verify_profile_pin", headers: auth(token),
+                                               body: ["p_profile_id": p.index, "p_pin": pin] as [String: Any])
+            let o = (body as? JSON) ?? (body as? [JSON])?.first
+            guard (200..<300).contains(code), (o?["unlocked"] as? Bool) == true else {
+                if let wait = o?.int("retry_after_seconds"), wait > 0 { return "محاولات كثيرة. يُعاد المحاولة بعد \(wait) ثانية." }
+                return "الرمز السري غير صحيح."
+            }
+        }
+        profileIndex = p.index
+        d.set(p.index, forKey: "account.profile")
+        needsProfilePick = false
+        store?.progress = []
+        await pullAddons()
+        await pullProgress()
+        await pullLibrary()
+        return nil
+    }
+
+    // MARK: QR sign-in (approved from another device)
+
+    struct QrLogin: Equatable { let code: String; let url: String; let nonce: String; let interval: Int }
+
+    func startQr() async -> QrLogin? {
+        guard configured else { return nil }
+        let nonce = (0..<24).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+        let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/rpc/start_tv_login_session", headers: ["apikey": Config.supaKey],
+                                           body: ["p_device_nonce": nonce, "p_redirect_base_url": "https://nuvio.tv/tv-login", "p_device_name": "موج للآيفون"])
+        guard (200..<300).contains(code), let o = (body as? [JSON])?.first ?? body as? JSON,
+              let c = o.str("code"), let u = o.str("web_url") else { return nil }
+        return QrLogin(code: c, url: u, nonce: nonce, interval: o.int("poll_interval_seconds") ?? 3)
+    }
+
+    /// "pending", "approved" (then signed in), "expired", or nil on a network error.
+    func pollQr(_ q: QrLogin) async -> String? {
+        let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/rpc/poll_tv_login_session", headers: ["apikey": Config.supaKey],
+                                           body: ["p_code": q.code, "p_device_nonce": q.nonce])
+        guard (200..<300).contains(code), let o = (body as? [JSON])?.first ?? body as? JSON, let status = o.str("status") else { return nil }
+        if status != "approved" { return ["expired", "used", "cancelled"].contains(status) ? "expired" : "pending" }
+        let (xc, xb) = await Http.send("\(Config.supaURL)/functions/v1/tv-logins-exchange", headers: ["apikey": Config.supaKey, "Authorization": "Bearer \(Config.supaKey)"],
+                                       body: ["code": q.code, "device_nonce": q.nonce])
+        guard (200..<300).contains(xc), let t = xb as? JSON, saveTokens(t) else { return nil }
+        await syncNow()
+        return "approved"
+    }
+
+    // MARK: library («قائمتي») with the account
+
+    func pullLibrary() async {
+        guard let token = await token(), let store else { return }
+        var all: [MetaPreview] = []
+        var offset = 0
+        while offset < 2000 {
+            let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_pull_library", headers: auth(token),
+                                               body: ["p_profile_id": profileIndex, "p_limit": 200, "p_offset": offset])
+            guard (200..<300).contains(code), let rows = body as? [JSON] else { return }
+            all += rows.compactMap { r in
+                guard let id = r.str("content_id"), let type = r.str("content_type") else { return nil }
+                return MetaPreview(id: id, type: type, name: r.str("name") ?? "", poster: r.str("poster"), background: r.str("background"),
+                                   logo: r.str("logo"), year: r.str("release_info"), rating: r.str("imdb_rating"),
+                                   description: r.str("description"), genres: r.strList("genres") ?? [])
+            }
+            if rows.count < 200 { break }
+            offset += 200
+        }
+        store.replaceLibrary(all)
+    }
+
+    func pushLibrary(add m: MetaPreview) {
+        guard signedIn else { return }
+        let client = clientId, profile = profileIndex
+        Task {
+            guard let token = await token() else { return }
+            var item: [String: Any] = ["content_id": m.id, "content_type": m.type, "name": m.name, "poster_shape": "POSTER",
+                                       "genres": m.genres, "added_at": Date().millis]
+            if let v = m.poster { item["poster"] = v }
+            if let v = m.background { item["background"] = v }
+            if let v = m.logo { item["logo"] = v }
+            if let v = m.description { item["description"] = v }
+            if let v = m.year { item["release_info"] = v }
+            if let v = m.rating.flatMap(Double.init) { item["imdb_rating"] = v }
+            let body: [String: Any] = ["p_profile_id": profile, "p_items": [item], "p_origin_client_id": client]
+            _ = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_push_library_items", headers: auth(token), body: body)
+        }
+    }
+
+    func pushLibrary(remove m: MetaPreview) {
+        guard signedIn else { return }
+        let client = clientId, profile = profileIndex
+        Task {
+            guard let token = await token() else { return }
+            let body: [String: Any] = ["p_profile_id": profile, "p_keys": [["content_id": m.id, "content_type": m.type]], "p_origin_client_id": client]
+            _ = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_delete_library_items", headers: auth(token), body: body)
+        }
     }
 
     // MARK: account data
@@ -112,7 +252,7 @@ final class Account {
     /// The account's addons (main profile), in its order. Replaces the local list when found.
     func pullAddons() async {
         guard let token = await token(), let store else { return }
-        let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/addons?select=url,sort_order&profile_id=eq.1&order=sort_order.asc",
+        let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/addons?select=url,sort_order&profile_id=eq.\(addonProfile)&order=sort_order.asc",
                                            method: "GET", headers: ["apikey": Config.supaKey, "Authorization": "Bearer \(token)"])
         guard (200..<300).contains(code), let rows = body as? [JSON] else { return }
         var seen = Set<String>()
@@ -124,7 +264,7 @@ final class Account {
     func pullProgress() async {
         guard let token = await token(), let store else { return }
         let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_pull_watch_progress",
-                                           headers: auth(token), body: ["p_profile_id": 1, "p_limit": 80])
+                                           headers: auth(token), body: ["p_profile_id": profileIndex, "p_limit": 80])
         guard (200..<300).contains(code), let rows = body as? [JSON] else { return }
         var latest: [String: JSON] = [:]
         for r in rows {
@@ -138,7 +278,7 @@ final class Account {
             guard let id = row.str("content_id"), let type = row.str("content_type") else { continue }
             let at = row.int64("last_watched")
             if let mine = store.progress(for: id), mine.updatedAt >= at { continue }
-            guard let meta = await Addons.meta(type: type, id: id, urls: store.addonUrls) else { continue }
+            guard let meta = await Addons.meta(type: type, id: id, urls: store.activeAddonUrls) else { continue }
             let videoId = row.str("video_id") ?? id
             let title = meta.videos.first { $0.id == videoId }?.title
             store.saveProgress(Progress(meta: meta.preview, videoId: videoId, season: row.int("season") ?? 0,
@@ -149,8 +289,8 @@ final class Account {
 
     /// Sends one position to the account, in the background (on pause and on leaving the player).
     func pushProgress(_ p: Progress) {
-        guard signedIn, store?.feature(.syncAccount) ?? false else { return }
-        let client = clientId
+        guard signedIn, store?.feature(.syncAccount) ?? false, !(store?.privateMode ?? false) else { return }
+        let client = clientId, profile = profileIndex
         Task {
             guard let token = await token() else { return }
             let key = p.season > 0 ? "\(p.meta.id)_s\(p.season)e\(p.episode)" : p.meta.id
@@ -159,7 +299,7 @@ final class Account {
                 "position": p.positionMs, "duration": p.durationMs, "last_watched": p.updatedAt, "progress_key": key,
             ]
             if p.season > 0 { entry["season"] = p.season; entry["episode"] = p.episode }
-            let body: [String: Any] = ["p_profile_id": 1, "p_entries": [entry], "p_origin_client_id": client]
+            let body: [String: Any] = ["p_profile_id": profile, "p_entries": [entry], "p_origin_client_id": client]
             _ = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_push_watch_progress", headers: auth(token), body: body)
         }
     }
@@ -191,5 +331,27 @@ final class Account {
                                            headers: ["apikey": Config.supaKey], body: ["refresh_token": refresh])
         guard (200..<300).contains(code), let o = body as? JSON, saveTokens(o) else { return nil }
         return Keychain.get("access")
+    }
+}
+
+
+/// A profile of the Nuvio account.
+struct NuvioProfile: Codable, Identifiable, Hashable {
+    var id: Int { index }
+    let index: Int
+    let name: String
+    let color: String
+    let avatarUrl: String?
+    let pinEnabled: Bool
+    let usesPrimaryAddons: Bool
+
+    init?(json o: JSON) {
+        guard let i = o.int("profile_index") else { return nil }
+        index = i
+        name = o.str("name") ?? "ملف \(i)"
+        color = o.str("avatar_color_hex") ?? "#1E88E5"
+        avatarUrl = o.str("avatar_url")
+        pinEnabled = (o["pin_enabled"] as? Bool) ?? false
+        usesPrimaryAddons = (o["uses_primary_addons"] as? Bool) ?? false
     }
 }

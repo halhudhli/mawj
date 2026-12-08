@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CoreImage
 
 struct SettingsView: View {
     @Environment(Store.self) private var store
@@ -13,6 +14,7 @@ struct SettingsView: View {
                 Text("الإعدادات").font(MawjFont.title(32)).foregroundStyle(p.ink)
 
                 hall("الحساب", motion: "user-switch-swap", detail: account.email ?? "تسجيل الدخول بحساب نوفيو") { model.push(.account) }
+                hall("حسابي", motion: "podium-rise", detail: "ذوق المشاهدة والأرقام") { model.push(.profile) }
 
                 VStack(alignment: .leading, spacing: 12) {
                     SectionTitle(text: "العالم")
@@ -28,6 +30,8 @@ struct SettingsView: View {
 
                 VStack(spacing: 10) {
                     hall("الإضافات", motion: "puzzle-plug", detail: "\(store.addonUrls.count) إضافة") { model.push(.addons) }
+                    hall("الخدمات", motion: "link-connect", detail: "Trakt وReal-Debrid") { model.push(.services) }
+                    hall("التحميلات", motion: "download-absorb", detail: "الحلقات والأفلام المحفوظة على الجهاز") { model.push(.downloads) }
                     hall("ميزات موج", motion: "sparkles-spark", detail: "تشغيل كل ميزة وإيقافها") { model.push(.features) }
                     hall("متقدم", motion: "sliders-move", detail: "قارئ الأعطال ومعلومات النسخة") { model.push(.advanced) }
                 }
@@ -156,6 +160,10 @@ struct AccountView: View {
     @State private var password = ""
     @State private var busy = false
     @State private var message: String?
+    @State private var qr: Account.QrLogin?
+    @State private var qrState = ""
+    @State private var pinFor: NuvioProfile?
+    @State private var pin = ""
 
     var body: some View {
         ScrollView {
@@ -169,6 +177,11 @@ struct AccountView: View {
                         }
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading).mawjGlass()
+                    if !account.profiles.isEmpty {
+                        SectionTitle(text: "الملفات الشخصية")
+                        ProfileStrip(onPick: pick)
+                    }
+                    if let message { Text(message).font(MawjFont.body(13)).foregroundStyle(.red.opacity(0.85)) }
                     HStack(spacing: 12) {
                         GoldButton(title: account.syncing ? "تجري المزامنة…" : "مزامنة الآن", symbol: "arrow.triangle.2.circlepath") {
                             Task { await account.syncNow() }
@@ -178,7 +191,7 @@ struct AccountView: View {
                             .mawjGlassCapsule()
                     }
                 } else {
-                    Text("تُجلب الإضافات ومتابعة المشاهدة من حساب نوفيو، ويُحفظ التقدم فيه.")
+                    Text("تُجلب الإضافات والمكتبة ومتابعة المشاهدة من حساب نوفيو، ويُحفظ التقدم فيه.")
                         .font(MawjFont.body(14)).foregroundStyle(p.muted)
                     field("البريد الإلكتروني", text: $email, secure: false)
                     field("كلمة المرور", text: $password, secure: true)
@@ -192,12 +205,56 @@ struct AccountView: View {
                         }
                     }
                     .disabled(email.isEmpty || password.isEmpty)
+                    SectionTitle(text: "أو برمز QR")
+                    qrBox
                 }
             }
             .padding(20)
         }
         .navigationTitle("الحساب")
         .toolbarBackground(.hidden, for: .navigationBar)
+        .alert("الرمز السري", isPresented: Binding(get: { pinFor != nil }, set: { if !$0 { pinFor = nil } })) {
+            SecureField("الرمز", text: $pin).keyboardType(.numberPad)
+            Button("دخول") { if let p = pinFor { Task { message = await account.selectProfile(p, pin: pin); pin = "" } } }
+            Button("إلغاء", role: .cancel) { pin = "" }
+        } message: { Text(pinFor.map { "ملف «\($0.name)» محمي برمز." } ?? "") }
+    }
+
+    private func pick(_ profile: NuvioProfile) {
+        if profile.pinEnabled { pinFor = profile } else { Task { message = await account.selectProfile(profile) } }
+    }
+
+    @ViewBuilder private var qrBox: some View {
+        VStack(spacing: 12) {
+            if let qr {
+                QRImage(text: qr.url).frame(width: 200, height: 200).padding(12).background(.white, in: RoundedRectangle(cornerRadius: 16))
+                Text("يُمسح الرمز من جهاز مسجّل الدخول، أو يُفتح الرابط ويُدخل الرمز:").font(MawjFont.body(13)).foregroundStyle(p.muted).multilineTextAlignment(.center)
+                Text(qr.code).font(.system(size: 28, weight: .bold, design: .monospaced)).foregroundStyle(p.accent).textSelection(.enabled)
+                Text(qrState).font(MawjFont.body(12)).foregroundStyle(p.muted)
+            } else {
+                Button("إظهار رمز QR") { Task { await startQr() } }
+                    .font(MawjFont.body(15)).frame(minHeight: 48).padding(.horizontal, 20).mawjGlassCapsule()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: qr) {
+            guard let q = qr else { return }
+            qrState = "بانتظار الموافقة…"
+            for _ in 0..<200 {
+                try? await Task.sleep(for: .seconds(Double(max(2, q.interval))))
+                if Task.isCancelled { return }
+                switch await account.pollQr(q) {
+                case "approved": qrState = "تم الدخول."; qr = nil; return
+                case "expired": qrState = "انتهت صلاحية الرمز."; qr = nil; return
+                default: continue
+                }
+            }
+        }
+    }
+
+    private func startQr() async {
+        qr = await account.startQr()
+        if qr == nil { message = "تعذّر إنشاء رمز الدخول." }
     }
 
     private func field(_ title: String, text: Binding<String>, secure: Bool) -> some View {
@@ -215,6 +272,100 @@ struct AccountView: View {
     }
 }
 
+/// The account's profiles as round avatars; the one in use is ringed in gold.
+struct ProfileStrip: View {
+    let onPick: (NuvioProfile) -> Void
+    @Environment(Account.self) private var account
+    @Environment(\.mawj) private var p
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 16) {
+                ForEach(account.profiles) { prof in
+                    let on = prof.index == account.profileIndex
+                    Button { onPick(prof) } label: {
+                        VStack(spacing: 8) {
+                            ZStack {
+                                Circle().fill(Color(hexString: prof.color))
+                                if let url = prof.avatarUrl { RemoteImage(url: url).clipShape(Circle()) }
+                                else { Text(String(prof.name.prefix(1))).font(MawjFont.heading(26)).foregroundStyle(.white) }
+                                if prof.pinEnabled {
+                                    Image(systemName: "lock.fill").font(.caption2).padding(5).background(.black.opacity(0.6), in: Circle())
+                                        .offset(x: 26, y: 26)
+                                }
+                            }
+                            .frame(width: 72, height: 72)
+                            .overlay(Circle().strokeBorder(on ? p.accent : .clear, lineWidth: 3).padding(-4))
+                            Text(prof.name).font(MawjFont.body(13)).foregroundStyle(on ? p.accent : p.ink).lineLimit(1)
+                        }
+                        .frame(width: 88)
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel(prof.name)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .scrollIndicators(.hidden)
+    }
+}
+
+/// Asked once when the account has several profiles.
+struct ProfilePickSheet: View {
+    @Environment(Account.self) private var account
+    @Environment(\.mawj) private var p
+    @Environment(\.dismiss) private var dismiss
+    @State private var pinFor: NuvioProfile?
+    @State private var pin = ""
+    @State private var message: String?
+
+    var body: some View {
+        VStack(spacing: 22) {
+            Text("من يشاهد؟").font(MawjFont.title(30)).foregroundStyle(p.ink)
+            ProfileStrip { prof in
+                if prof.pinEnabled { pinFor = prof }
+                else { Task { message = await account.selectProfile(prof); if message == nil { dismiss() } } }
+            }
+            if let message { Text(message).font(MawjFont.body(13)).foregroundStyle(.red.opacity(0.85)) }
+        }
+        .padding(30)
+        .alert("الرمز السري", isPresented: Binding(get: { pinFor != nil }, set: { if !$0 { pinFor = nil } })) {
+            SecureField("الرمز", text: $pin).keyboardType(.numberPad)
+            Button("دخول") { if let prof = pinFor { Task { message = await account.selectProfile(prof, pin: pin); pin = ""; if message == nil { dismiss() } } } }
+            Button("إلغاء", role: .cancel) { pin = "" }
+        }
+    }
+}
+
+/// A QR code drawn with Core Image.
+struct QRImage: View {
+    let text: String
+    var body: some View {
+        if let img = Self.make(text) {
+            Image(uiImage: img).interpolation(.none).resizable().scaledToFit().accessibilityLabel("رمز QR للدخول")
+        } else {
+            Color.white
+        }
+    }
+
+    static func make(_ s: String) -> UIImage? {
+        guard let f = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        f.setValue(Data(s.utf8), forKey: "inputMessage")
+        f.setValue("M", forKey: "inputCorrectionLevel")
+        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+}
+
+extension Color {
+    init(hexString: String) {
+        let h = hexString.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        self.init(hex: UInt32(h, radix: 16) ?? 0x1E88E5)
+    }
+}
+
 // MARK: - Addons
 
 struct AddonsView: View {
@@ -223,6 +374,8 @@ struct AddonsView: View {
     @Environment(\.mawj) private var p
     @State private var newUrl = ""
     @State private var names: [String: Addon] = [:]
+    @State private var health: [String: (Bool, Int)] = [:]
+    @State private var checking = false
 
     var body: some View {
         List {
@@ -239,20 +392,37 @@ struct AddonsView: View {
                 }
             }
             .listRowBackground(Color.clear.background(.ultraThinMaterial))
-            Section("المثبّتة") {
+            Section {
                 ForEach(store.addonUrls, id: \.self) { url in
                     HStack(spacing: 12) {
                         RemoteImage(url: names[url]?.logo, contentMode: .fit).frame(width: 36, height: 36)
                             .clipShape(RoundedRectangle(cornerRadius: 9))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(names[url]?.name ?? "…").font(MawjFont.body(15).weight(.semibold))
+                            HStack(spacing: 6) {
+                                Text(names[url]?.name ?? "…").font(MawjFont.body(15).weight(.semibold))
+                                if let h = health[url] {
+                                    Circle().fill(h.0 ? Color.green : Color.red).frame(width: 8, height: 8)
+                                    Text(h.0 ? "\(h.1) م.ث" : "لا يستجيب").font(MawjFont.body(11)).foregroundStyle(p.muted)
+                                }
+                            }
                             Text(url).font(.system(size: 10, design: .monospaced)).foregroundStyle(p.muted).lineLimit(1)
                         }
+                        Spacer()
+                        Toggle("", isOn: Binding(get: { !store.disabledAddons.contains(url) }, set: { store.setAddon(url, enabled: $0) }))
+                            .labelsHidden().tint(p.accent)
+                            .accessibilityLabel("تفعيل \(names[url]?.name ?? "الإضافة")")
                     }
                     .padding(.vertical, 4)
+                    .opacity(store.disabledAddons.contains(url) ? 0.55 : 1)
                 }
                 .onDelete { idx in idx.map { store.addonUrls[$0] }.forEach(store.removeAddon) }
                 .onMove { store.moveAddons(from: $0, to: $1) }
+            } header: {
+                HStack {
+                    Text("المثبّتة")
+                    Spacer()
+                    Button(checking ? "يجري الفحص…" : "فحص الآن") { Task { await check() } }.disabled(checking)
+                }
             }
             .listRowBackground(Color.clear.background(.ultraThinMaterial))
         }
@@ -263,6 +433,24 @@ struct AddonsView: View {
         .task(id: store.addonUrls) {
             for a in await Addons.installed(store.addonUrls) { names[a.manifestUrl] = a }
         }
+    }
+
+    /// «صحة الإضافات»: each manifest fetched fresh, with the time it took.
+    private func check() async {
+        checking = true
+        health = [:]
+        await withTaskGroup(of: (String, Bool, Int).self) { group in
+            for url in store.addonUrls {
+                group.addTask {
+                    let start = Date()
+                    let fresh = url.contains("?") ? url + "&t=\(Int(start.timeIntervalSince1970))" : url + "?t=\(Int(start.timeIntervalSince1970))"
+                    let ok = await Http.getJSON(fresh, ttl: 0, timeout: 12) != nil
+                    return (url, ok, Int(Date().timeIntervalSince(start) * 1000))
+                }
+            }
+            for await (url, ok, ms) in group { health[url] = (ok, ms) }
+        }
+        checking = false
     }
 }
 

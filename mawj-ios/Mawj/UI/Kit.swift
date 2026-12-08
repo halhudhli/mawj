@@ -232,3 +232,34 @@ private struct RiseIn: ViewModifier {
             }
     }
 }
+
+/// «أطوار القمر»: a rating out of 10 as five moons, each filling through its phases.
+struct MoonRating: View {
+    let value: Double
+    var label: String? = nil
+    @Environment(\.mawj) private var p
+
+    private func phase(_ i: Int) -> String {
+        let f = min(1, max(0, value / 2 - Double(i)))
+        switch f {
+        case ..<0.125: return "moonphase.new.moon"
+        case ..<0.375: return "moonphase.waxing.crescent"
+        case ..<0.625: return "moonphase.first.quarter"
+        case ..<0.875: return "moonphase.waxing.gibbous"
+        default: return "moonphase.full.moon"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<5, id: \.self) { i in
+                Image(systemName: phase(i)).font(.system(size: 12)).foregroundStyle(p.moon)
+            }
+            Text(String(format: "%.1f", value)).font(MawjFont.body(13).weight(.semibold)).foregroundStyle(p.moon).padding(.leading, 4)
+            if let label { Text(label).font(.system(size: 9, weight: .bold)).foregroundStyle(p.muted) }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityElement()
+        .accessibilityLabel("التقييم \(String(format: "%.1f", value)) من ١٠")
+    }
+}

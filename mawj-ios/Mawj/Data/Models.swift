@@ -118,6 +118,10 @@ struct Stream: Identifiable, Hashable, Codable {
     var cached: Bool = false
     var seeders: Int? = nil
     var file: String? = nil
+    var fileIdx: Int? = nil
+
+    /// A torrent from the addon (needs a debrid service to play).
+    var isTorrent: Bool { url.hasPrefix("magnet:") }
 
     /// «WEB-DL · HEVC · 10-bit», or the first line the addon sent.
     var releaseLine: String {

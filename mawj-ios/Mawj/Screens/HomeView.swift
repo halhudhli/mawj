@@ -11,20 +11,42 @@ struct HomeView: View {
     @State private var loaded = false
     @State private var hero: [MetaPreview] = []
     @State private var heroIndex = 0
+    @State private var animeOnly = false
+
+    private var shownRows: [CatalogDef] {
+        guard type == "series" else { return rows }
+        return animeOnly ? rows.filter(Self.isAnime) : rows.filter { !Self.isAnime($0) }
+    }
+
+    static func isAnime(_ d: CatalogDef) -> Bool {
+        d.type == "anime" || "\(d.id) \(d.name) \(d.addonName)".lowercased().contains("anime") || d.addonName.lowercased().contains("kitsu")
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
                 header
                 if !hero.isEmpty { HeroCarousel(items: hero, index: $heroIndex).riseIn() }
+                if type == "series" && rows.contains(where: Self.isAnime) {
+                    HStack(spacing: 8) {
+                        FlowChips(items: ["مسلسلات", "أنمي"]) { animeOnly = $0 == "أنمي" }
+                    }
+                    .padding(.horizontal, 20)
+                }
                 if type == nil && store.feature(.continueWatching) && !store.progress.isEmpty {
                     ContinueRow()
+                }
+                if type == nil && store.feature(.topTen), let top = rows.first(where: { $0.type == "movie" }) ?? rows.first {
+                    TopTenRow(def: top)
+                }
+                if type == nil && store.feature(.becauseWatched), let last = store.progress.first, last.meta.id.hasPrefix("tt") {
+                    BecauseRow(source: last.meta)
                 }
                 if loaded && rows.isEmpty {
                     EmptyState(symbol: "puzzlepiece.extension", title: "لا توجد قوائم",
                                detail: "تُضاف الإضافات من الإعدادات ← الإضافات، أو بتسجيل الدخول بحساب نوفيو.")
                 }
-                ForEach(Array(rows.enumerated()), id: \.element.key) { i, def in
+                ForEach(Array(shownRows.enumerated()), id: \.element.key) { i, def in
                     CatalogRow(def: def, isFirst: i == 0) { items in
                         if hero.isEmpty { hero = Array(items.filter { $0.background != nil }.prefix(6)) }
                     }
@@ -51,8 +73,12 @@ struct HomeView: View {
     }
 
     private func load() async {
-        let all = await Addons.homeRows(store.addonUrls)
-        rows = type.map { t in all.filter { $0.type == t } } ?? all
+        let all = await Addons.homeRows(store.activeAddonUrls)
+        if type == "series" {
+            rows = all.filter { $0.type == "series" || $0.type == "anime" }
+        } else {
+            rows = type.map { t in all.filter { $0.type == t } } ?? all
+        }
         hero = []
         loaded = true
     }
@@ -285,5 +311,89 @@ struct CatalogView: View {
         if fresh.isEmpty { done = true }
         items += fresh
         loading = false
+    }
+}
+
+
+/// «الأعلى الآن»: the first ten of a catalog with big outlined numbers.
+struct TopTenRow: View {
+    let def: CatalogDef
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+    @State private var items: [MetaPreview] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(text: "الأعلى الآن").padding(.horizontal, 20)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 4) {
+                    ForEach(Array(items.prefix(10).enumerated()), id: \.element.id) { i, m in
+                        Button { model.push(.detail(m)) } label: {
+                            HStack(alignment: .bottom, spacing: -18) {
+                                Text("\(i + 1)")
+                                    .font(.system(size: 110, weight: .black, design: .serif))
+                                    .foregroundStyle(p.background)
+                                    .overlay(Text("\(i + 1)").font(.system(size: 110, weight: .black, design: .serif))
+                                        .foregroundStyle(LinearGradient(colors: [p.accentLight, p.accent.opacity(0.2)], startPoint: .top, endPoint: .bottom)).opacity(0.9))
+                                    .shadow(color: p.accent.opacity(0.35), radius: 1)
+                                    .frame(width: 80, alignment: .trailing)
+                                RemoteImage(url: m.poster)
+                                    .frame(width: 104, height: 156)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+                            }
+                            .environment(\.layoutDirection, .leftToRight)
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel("المرتبة \(i + 1): \(m.name)")
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .task(id: def.key) { items = await Addons.catalog(def) }
+    }
+}
+
+/// «لأنه تمت مشاهدة…»: recommendations after the last title watched (from TMDB).
+struct BecauseRow: View {
+    let source: MetaPreview
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+    @State private var items: [TmdbTitle] = []
+    @State private var opening: Int?
+
+    var body: some View {
+        Group {
+            if !items.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle(text: "لأنه تمت مشاهدة «\(source.name)»").padding(.horizontal, 20)
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 12) {
+                            ForEach(items) { t in
+                                Button { Task { await open(t) } } label: {
+                                    ZStack {
+                                        PosterCard(meta: MetaPreview(id: "tmdb:\(t.id)", type: t.mediaType == "tv" ? "series" : "movie", name: t.name, poster: t.poster, year: t.year))
+                                        if opening == t.id { ProgressView().tint(p.accent) }
+                                    }
+                                }
+                                .buttonStyle(PressStyle())
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+        }
+        .task(id: source.id) { items = await Tmdb.recommendations(imdb: source.id) }
+    }
+
+    private func open(_ t: TmdbTitle) async {
+        opening = t.id
+        defer { opening = nil }
+        guard let imdb = await Tmdb.imdbId(t) else { model.show("تعذّر فتح هذا العمل."); return }
+        model.push(.detail(MetaPreview(id: imdb, type: t.mediaType == "tv" ? "series" : "movie", name: t.name, poster: t.poster, background: t.backdrop, year: t.year)))
     }
 }

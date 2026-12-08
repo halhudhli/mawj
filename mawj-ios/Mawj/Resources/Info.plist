@@ -34,6 +34,12 @@
 	<string>$(MAWJ_SUPA_KEY)</string>
 	<key>MawjTmdbKey</key>
 	<string>$(MAWJ_TMDB_KEY)</string>
+	<key>MawjIntroDbURL</key>
+	<string>$(MAWJ_INTRODB_URL)</string>
+	<key>MawjTraktId</key>
+	<string>$(MAWJ_TRAKT_ID)</string>
+	<key>MawjTraktSecret</key>
+	<string>$(MAWJ_TRAKT_SECRET)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -47,6 +53,13 @@
 				<string>stremio</string>
 			</array>
 		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>youtube</string>
+		<string>infuse</string>
+		<string>vlc-x-callback</string>
+		<string>outplayer</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>يتصل موج بالشاشة وخوادم الوسائط في الشبكة المحلية.</string>

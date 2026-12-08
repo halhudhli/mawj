@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A title's page: the backdrop, the play button (continue or start), save, seasons and episodes, cast.
 struct DetailView: View {
@@ -11,6 +12,9 @@ struct DetailView: View {
     @State private var failed = false
     @State private var season = 1
     @State private var expanded = false
+    @State private var extras: TmdbExtras?
+    @State private var opening: Int?
+    @Environment(\.openURL) private var openURL
 
     private var m: MetaPreview { meta?.preview ?? preview }
 
@@ -26,8 +30,14 @@ struct DetailView: View {
                             .lineSpacing(4)
                             .onTapGesture { withAnimation(.easeInOut) { expanded.toggle() } }
                     }
-                    if let meta, !meta.cast.isEmpty || !meta.directors.isEmpty { people(meta) }
+                    if let extras, !extras.cast.isEmpty || !extras.crew.isEmpty { castRow(extras) }
+                    else if let meta, !meta.cast.isEmpty || !meta.directors.isEmpty { people(meta) }
                     if let meta, m.isSeries, !meta.videos.isEmpty { episodes(meta) }
+                    if let extras, !extras.similar.isEmpty { similarRow(extras.similar) }
+                    if let extras, !extras.studios.isEmpty || !extras.networks.isEmpty {
+                        Text((extras.networks + extras.studios).joined(separator: " · "))
+                            .font(MawjFont.body(12)).foregroundStyle(p.muted)
+                    }
                     if failed && meta == nil {
                         ErrorState(message: "تعذّر جلب تفاصيل العمل.") { Task { await load() } }
                     }
@@ -50,6 +60,7 @@ struct DetailView: View {
             }
         }
         .task { await load() }
+        .task(id: preview.id) { extras = await Tmdb.extras(imdb: preview.id, type: preview.type) }
     }
 
     private var backdrop: some View {
@@ -70,10 +81,16 @@ struct DetailView: View {
                 } else {
                     Text(m.name).font(MawjFont.title(34)).foregroundStyle(p.ink).lineLimit(3)
                 }
+                if let tagline = extras?.tagline {
+                    Text(tagline).font(MawjFont.body(13).italic()).foregroundStyle(p.accent.opacity(0.9))
+                }
                 HStack(spacing: 10) {
-                    if let r = m.rating { Label(r, systemImage: "moon.stars.fill").foregroundStyle(p.accent) }
+                    if let r = m.rating.flatMap(Double.init) ?? extras?.score {
+                        MoonRating(value: r, label: m.rating != nil ? "IMDb" : "TMDB")
+                    }
                     if let y = m.year { Text(y) }
-                    if let rt = meta?.runtime { Text(rt) }
+                    if let rt = meta?.runtime ?? extras?.runtime.map({ "\($0) د" }) { Text(rt) }
+                    if let c = extras?.certification { Chip(text: c) }
                 }
                 .font(MawjFont.body(14))
                 .foregroundStyle(p.muted)
@@ -98,6 +115,12 @@ struct DetailView: View {
                 }
             }
             Spacer()
+            if let key = extras?.trailerKey {
+                GlassIconButton(symbol: "play.rectangle", label: "الإعلان") {
+                    if let u = URL(string: "youtube://watch?v=\(key)"), UIApplication.shared.canOpenURL(u) { openURL(u) }
+                    else if let u = URL(string: "https://www.youtube.com/watch?v=\(key)") { openURL(u) }
+                }
+            }
             GlassIconButton(symbol: store.inLibrary(m.id) ? "bookmark.fill" : "plus", label: "قائمتي", active: store.inLibrary(m.id)) {
                 store.toggleLibrary(m)
             }
@@ -115,6 +138,62 @@ struct DetailView: View {
             }
             .scrollIndicators(.hidden)
         }
+    }
+
+    private func castRow(_ x: TmdbExtras) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(text: "طاقم العمل")
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(x.crew + x.cast) { person in
+                        VStack(spacing: 6) {
+                            ZStack {
+                                Circle().fill(p.card)
+                                if let photo = person.photo { RemoteImage(url: photo).clipShape(Circle()) }
+                                else { Text(String(person.name.prefix(1))).font(MawjFont.heading(22)).foregroundStyle(p.accent) }
+                            }
+                            .frame(width: 66, height: 66)
+                            .overlay(Circle().strokeBorder(p.accent.opacity(0.35), lineWidth: 1))
+                            Text(person.name).font(MawjFont.body(11)).foregroundStyle(p.ink).lineLimit(2).multilineTextAlignment(.center)
+                            if !person.role.isEmpty { Text(person.role).font(MawjFont.body(10)).foregroundStyle(p.muted).lineLimit(1) }
+                        }
+                        .frame(width: 84)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func similarRow(_ items: [TmdbTitle]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(text: "أعمال مشابهة")
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 12) {
+                    ForEach(items) { t in
+                        Button { Task { await open(t) } } label: {
+                            ZStack {
+                                PosterCard(meta: MetaPreview(id: "tmdb:\(t.id)", type: t.mediaType == "tv" ? "series" : "movie", name: t.name,
+                                                             poster: t.poster, year: t.year), width: 108)
+                                if opening == t.id { ProgressView().tint(p.accent) }
+                            }
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    /// TMDB titles open through the addons by their IMDb id.
+    private func open(_ t: TmdbTitle) async {
+        opening = t.id
+        defer { opening = nil }
+        guard let imdb = await Tmdb.imdbId(t) else { model.show("تعذّر فتح هذا العمل."); return }
+        model.push(.detail(MetaPreview(id: imdb, type: t.mediaType == "tv" ? "series" : "movie", name: t.name,
+                                       poster: t.poster, background: t.backdrop, year: t.year)))
     }
 
     private func person(_ name: String, role: String?) -> some View {
@@ -196,7 +275,7 @@ struct DetailView: View {
 
     private func load() async {
         failed = false
-        guard let got = await Addons.meta(type: preview.type, id: preview.id, urls: store.addonUrls) else {
+        guard let got = await Addons.meta(type: preview.type, id: preview.id, urls: store.activeAddonUrls) else {
             failed = true
             return
         }

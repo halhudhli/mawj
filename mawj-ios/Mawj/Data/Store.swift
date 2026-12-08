@@ -7,6 +7,7 @@ enum Feature: String, CaseIterable, Identifiable {
     case mawjWorlds, worldVideo, worldStill, themeByTime, animatedIcons, glass
     case haptics, rememberSource, bestSource, autoNext, resumePrompt, hardwareDecode
     case arabicSubtitlesFirst, crashReader, continueWatching, syncAccount
+    case skipIntro, stallGuard, topTen, becauseWatched, tmdbExtras, trakt
 
     var id: String { rawValue }
 
@@ -28,6 +29,12 @@ enum Feature: String, CaseIterable, Identifiable {
         case .crashReader: "قارئ الأعطال"
         case .continueWatching: "متابعة المشاهدة"
         case .syncAccount: "مزامنة الحساب"
+        case .skipIntro: "تخطّي المقدمة والختام"
+        case .stallGuard: "منع تعليق الفيديو"
+        case .topTen: "أفضل ١٠ بالأرقام"
+        case .becauseWatched: "لأنه تمت مشاهدة…"
+        case .tmdbExtras: "تفاصيل TMDB"
+        case .trakt: "تسجيل المشاهدة في Trakt"
         }
     }
 
@@ -49,6 +56,12 @@ enum Feature: String, CaseIterable, Identifiable {
         case .crashReader: "تُحفظ تقارير الأعطال لقراءتها لاحقاً من «متقدم»."
         case .continueWatching: "صف «متابعة المشاهدة» في الرئيسية."
         case .syncAccount: "يُرسل التقدم إلى حساب نوفيو ويُستقبل منه."
+        case .skipIntro: "زر لتخطّي المقدمة والملخص، والانتقال للحلقة التالية عند الختام."
+        case .stallGuard: "إذا طال تحميل المصدر يُقترح مصدر آخر."
+        case .topTen: "صف «الأعلى الآن» بأرقام كبيرة في الرئيسية."
+        case .becauseWatched: "اقتراحات مبنية على آخر عمل شوهد."
+        case .tmdbExtras: "صور الممثلين والتقييم والإعلان والأعمال المشابهة."
+        case .trakt: "يُسجَّل ما يُشاهد في حساب Trakt عند ربطه."
         }
     }
 
@@ -64,8 +77,8 @@ enum Feature: String, CaseIterable, Identifiable {
     var section: Section {
         switch self {
         case .mawjWorlds, .worldVideo, .worldStill, .themeByTime, .animatedIcons, .glass, .haptics: .look
-        case .rememberSource, .bestSource, .autoNext, .resumePrompt, .hardwareDecode, .arabicSubtitlesFirst: .playback
-        case .crashReader, .continueWatching, .syncAccount: .other
+        case .rememberSource, .bestSource, .autoNext, .resumePrompt, .hardwareDecode, .arabicSubtitlesFirst, .skipIntro, .stallGuard: .playback
+        case .crashReader, .continueWatching, .syncAccount, .topTen, .becauseWatched, .tmdbExtras, .trakt: .other
         }
     }
 }
@@ -108,6 +121,27 @@ final class Store {
     /// Bumped when the addon list changes, so pages reload.
     var catalogVersion = 0
 
+    /// «الوضع الخاص»: nothing is saved or sent while it is on.
+    var privateMode: Bool = UserDefaults.standard.bool(forKey: "privateMode") { didSet { d.set(privateMode, forKey: "privateMode") } }
+    /// «وضع الأطفال» with a daily limit in minutes.
+    var kidsMode: Bool = UserDefaults.standard.bool(forKey: "kidsMode") { didSet { d.set(kidsMode, forKey: "kidsMode") } }
+    var kidsLimit: Int = (UserDefaults.standard.object(forKey: "kidsLimit") as? Int) ?? 90 { didSet { d.set(kidsLimit, forKey: "kidsLimit") } }
+    private(set) var watchedToday: Int = 0
+
+    var watchedCount: Int { watched.count }
+
+    /// Adds watch time (seconds) to today's count.
+    func addWatchTime(_ seconds: Double) {
+        let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        if d.double(forKey: "watchDay") != day { d.set(day, forKey: "watchDay"); d.set(0.0, forKey: "watchSeconds") }
+        let total = d.double(forKey: "watchSeconds") + seconds
+        d.set(total, forKey: "watchSeconds")
+        let minutes = Int(total / 60)
+        if minutes != watchedToday { watchedToday = minutes }
+    }
+
+    var kidsTimeUp: Bool { kidsMode && watchedToday >= kidsLimit }
+
     init() {
         addonUrls = (d.stringArray(forKey: "addons")).flatMap { $0.isEmpty ? nil : $0 } ?? Store.defaultAddons
         world = MawjWorld(rawValue: d.string(forKey: "world") ?? "") ?? .sea
@@ -123,15 +157,47 @@ final class Store {
         if let data = d.data(forKey: "library"), let list = try? JSONDecoder().decode([MetaPreview].self, from: data) {
             library = list
         }
+        disabledAddons = Set(d.stringArray(forKey: "addonsOff") ?? [])
     }
 
     // MARK: library
 
     func inLibrary(_ id: String) -> Bool { library.contains { $0.id == id } }
 
+    /// Told about each add (true) or removal (false), so the account copy follows.
+    @ObservationIgnored var onLibraryChange: ((MetaPreview, Bool) -> Void)?
+
     func toggleLibrary(_ m: MetaPreview) {
-        if inLibrary(m.id) { library.removeAll { $0.id == m.id } } else { library.insert(m, at: 0) }
+        let adding = !inLibrary(m.id)
+        if adding { library.insert(m, at: 0); lastLocalAdds.insert(m.id) } else { library.removeAll { $0.id == m.id }; lastLocalAdds.remove(m.id) }
+        persistLibrary()
+        onLibraryChange?(m, adding)
+    }
+
+    /// The account's list replaces the local one (titles added here but not yet sent are kept).
+    func replaceLibrary(_ items: [MetaPreview]) {
+        guard !items.isEmpty else { return }
+        let ids = Set(items.map(\.id))
+        library = items + library.filter { !ids.contains($0.id) && lastLocalAdds.contains($0.id) }
+        persistLibrary()
+    }
+
+    @ObservationIgnored private var lastLocalAdds: Set<String> = []
+
+    private func persistLibrary() {
         if let data = try? JSONEncoder().encode(library) { d.set(data, forKey: "library") }
+    }
+
+    // MARK: addons switched off (kept installed)
+
+    var disabledAddons: Set<String> = [] { didSet { d.set(Array(disabledAddons), forKey: "addonsOff") } }
+
+    /// The addons in use: installed and not switched off.
+    var activeAddonUrls: [String] { addonUrls.filter { !disabledAddons.contains($0) } }
+
+    func setAddon(_ url: String, enabled: Bool) {
+        if enabled { disabledAddons.remove(url) } else { disabledAddons.insert(url) }
+        catalogVersion += 1
     }
 
     // MARK: switches
@@ -206,6 +272,7 @@ final class Store {
     // MARK: progress
 
     func saveProgress(_ p: Progress) {
+        if privateMode { return }
         progress.removeAll { $0.meta.id == p.meta.id }
         let done = p.durationMs > 0 && Double(p.positionMs) > Double(p.durationMs) * 0.92
         if done { markWatched(p.videoId) }
