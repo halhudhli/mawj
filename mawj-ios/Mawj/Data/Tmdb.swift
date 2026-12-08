@@ -337,3 +337,71 @@ extension Tmdb {
             works: works, popularity: pop, voice: voice, photos: photos)
     }
 }
+
+// MARK: - Collections («المجموعات» and their folders)
+
+extension Tmdb {
+    /// The titles a TMDB folder source lists: a collection's parts, a studio's, network's or person's
+    /// titles, a TMDB list, or a discover query (genre, sort), page after page.
+    static func sourceTitles(kind: String, id: Int?, mediaType: String, genre: String?, sortBy: String?, page: Int) async -> [TmdbTitle] {
+        guard available else { return [] }
+        let media = mediaType == "tv" || mediaType == "series" ? "tv" : "movie"
+        let sort = (sortBy?.isEmpty == false && sortBy != "original") ? sortBy! : "popularity.desc"
+        switch kind.lowercased() {
+        case "collection":
+            guard page == 1, let id else { return [] }
+            return await collection(id)?.parts ?? []
+        case "company":
+            guard let id, let o = await get("/discover/\(media)", "with_companies=\(id)&sort_by=\(sort)&page=\(page)") else { return [] }
+            return o.arr("results").compactMap { title($0, kind: media) }
+        case "network":
+            guard let id, let o = await get("/discover/tv", "with_networks=\(id)&sort_by=\(sort)&page=\(page)") else { return [] }
+            return o.arr("results").compactMap { title($0, kind: "tv") }
+        case "person", "director":
+            guard page == 1, let id, let p = await person(id) else { return [] }
+            let list = p.works.filter { $0.mediaType == media || mediaType.isEmpty }
+            return list.sorted { (p.popularity[$0.id] ?? 0) > (p.popularity[$1.id] ?? 0) }
+        case "list":
+            guard let id, let o = await get("/list/\(id)", "page=\(page)") else { return [] }
+            return o.arr("items").compactMap { r in title(r, kind: r.str("media_type") ?? media) }
+        default: // discover
+            var q = "sort_by=\(sort)&page=\(page)&include_adult=false"
+            if let genre, !genre.isEmpty { q += "&with_genres=\(Http.enc(genre))" }
+            if sort.hasPrefix("vote_average") { q += "&vote_count.gte=200" }
+            guard let o = await get("/discover/\(media)", q) else { return [] }
+            return o.arr("results").compactMap { title($0, kind: media) }
+        }
+    }
+
+    /// Studios by name (for adding a studio source).
+    static func searchCompanies(_ query: String) async -> [TmdbCompany] {
+        guard available, !query.isEmpty, let o = await get("/search/company", "query=\(Http.enc(query))", ttl: 600) else { return [] }
+        return o.arr("results").prefix(12).compactMap { company($0, kind: "company") }
+    }
+
+    /// People by name (for adding a person source, and «قارن ممثلين»).
+    static func searchPeople(_ query: String) async -> [TmdbPerson] {
+        guard available, !query.isEmpty, let o = await get("/search/person", "query=\(Http.enc(query))", ttl: 600) else { return [] }
+        return o.arr("results").prefix(12).compactMap { r in
+            guard let id = r.int("id"), let name = r.str("name") else { return nil }
+            return TmdbPerson(id: id, name: name, role: r.str("known_for_department") ?? "", photo: image(r.str("profile_path"), size: "w185"))
+        }
+    }
+
+    /// Film collections by name (for adding a collection source).
+    static func searchCollections(_ query: String) async -> [TmdbTitle] {
+        guard available, !query.isEmpty, let o = await get("/search/collection", "query=\(Http.enc(query))", ttl: 600) else { return [] }
+        return o.arr("results").prefix(12).compactMap { r in
+            guard let id = r.int("id") else { return nil }
+            return TmdbTitle(id: id, mediaType: "collection", name: r.str("name") ?? "", poster: image(r.str("poster_path")),
+                             backdrop: image(r.str("backdrop_path"), size: "w780"), year: nil, score: nil)
+        }
+    }
+
+    /// The genres of films or series (id and Arabic name).
+    static func genres(_ mediaType: String) async -> [(id: Int, name: String)] {
+        let media = mediaType == "tv" || mediaType == "series" ? "tv" : "movie"
+        guard available, let o = await get("/genre/\(media)/list", ttl: 86400) else { return [] }
+        return o.arr("genres").compactMap { g in g.int("id").map { ($0, g.str("name") ?? "") } }
+    }
+}

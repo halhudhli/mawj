@@ -103,7 +103,7 @@ final class PlayerModel: PlayerSystemControlHandler {
     private var percent: Double { duration > 0 ? Double(position) / Double(duration) * 100 : 0 }
 
     private func scrobble(_ action: String) {
-        guard store?.feature(.trakt) ?? false, !(store?.privateMode ?? false) else { return }
+        guard store?.feature(.trakt) ?? false, !(store?.privateMode ?? false), !request.meta.id.hasPrefix("live:") else { return }
         Trakt.shared.scrobble(action, meta: request.meta, episode: request.episode, progress: percent)
     }
 
@@ -159,7 +159,8 @@ final class PlayerModel: PlayerSystemControlHandler {
     // MARK: progress
 
     func save(force: Bool = false) {
-        guard let store, duration > 0, position > 0 else { return }
+        // Live channels have no place to come back to.
+        guard let store, duration > 0, position > 0, !request.meta.id.hasPrefix("live:") else { return }
         lastSaved = Date()
         let p = Progress(meta: request.meta, videoId: request.videoId, season: request.episode?.season ?? 0,
                          episode: request.episode?.number ?? 0, episodeTitle: request.episode?.title,

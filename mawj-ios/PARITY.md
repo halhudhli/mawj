@@ -11,10 +11,16 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 
 | Tablet | Swift | Status | Note |
 |---|---|---|---|
-| Tabs: الرئيسية، أفلام، مسلسلات، أنمي، قوائمي، البحث، المكتبة، البث المباشر؛ the profile picture opens the settings | same order; أنمي follows «قسم الأنمي»، قوائمي follows the lists switch; on the slim rail the profile picture opens the settings (batch 5) | partial | البث المباشر (IPTV) missing; on the iPhone dock الإعدادات stays a tab |
+| Tabs: الرئيسية، أفلام، مسلسلات، أنمي، قوائمي، البحث، المكتبة، البث المباشر؛ the profile picture opens the settings | same order; أنمي follows «قسم الأنمي»، قوائمي follows the lists switch; on the slim rail the profile picture opens the settings (batch 5) | done (batch 6) | the settings are the profile picture at the top of the rail and at the end of the dock; البث المباشر shows once a playlist is added; «الشريط» picks the tabs |
 | Slim see-through rail (tablet width) | TabRail under the new look (آيباد) | done | |
 | Floating dock (phone width) | TabBar dock (آيفون) | done | |
-| Hide navigation on scroll (setting, off by default) | — | missing | |
+| Hide navigation on scroll (setting, off by default) | «الشريط» → إخفاء الشريط أثناء التمرير | done (batch 6) | iOS: a drag over the pages hides the dock/rail |
+
+## Live TV
+
+| Tablet | Swift | Status | Note |
+|---|---|---|---|
+| البث المباشر tab: M3U links and files, Xtream, favourites, categories, search, last channel, now/next, guide sheet, XMLTV (gzip) with auto-detect | LiveTvView, LiveTvSourcesView (batch 6) | done | Xtream sign-in in the Keychain, playlist files kept in Files → Mawj → LiveTV; Stalker portals missing |
 
 ## Home
 
@@ -25,8 +31,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | متابعة المشاهدة | ContinueRow | done | |
 | بوصلة المزاج | MawjMoodCompass | done (batch 1) | |
 | ماذا يُشاهَد الليلة؟ (tonight card) | TonightCard | partial (batch 2) | mood + kind picks done; the free-text ask needs Gemini |
-| الجزر (collections as islands) | — | missing | needs Nuvio collections (folders) — not in Swift |
-| Collections / folders, collection editor | — | missing | |
+| الجزر (collections as islands) | MawjIslands (island shapes, sea routes, compass rose) | done (batch 6) | |
+| Collections / folders, collection editor | المجموعات (editor, folder page with source tabs, Nuvio JSON import/export, account sync) | done (batch 6) | sources: addon catalogs and TMDB (discover, studio, network, person, film collection, TMDB list); Trakt list sources are kept but not read |
 | Catalog rows with horizon titles | CatalogRow | done | |
 | «التالي» strip on home, countdown page | NextStrip, UpcomingView | done (batch 2) | world schedule (non-library shows) missing |
 | لأنه تمت مشاهدة… | BecauseRow (hidden under the new look, as on the tablet) | done | |
@@ -134,7 +140,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 moonRatings, horizonLine, finishedStamp, mawjWorlds, worldVideo, themeByTime, mawjPlayerLook,
 mawjAnimatedIcons — done. moonLoader, filmGrain, sceneArt, swashTitles, journalLog, ticketCards (the «التالي» strip) — done (batch 4).
 heroTilt (CoreMotion), timeTint — done (batch 5).
-islandsChart (needs collections), posterRotate, animatedCatalog, ambient sea / UI sounds — missing.
+islandsChart — done (batch 6). posterRotate, animatedCatalog, ambient sea / UI sounds — missing.
 
 ## n/a on iOS
 

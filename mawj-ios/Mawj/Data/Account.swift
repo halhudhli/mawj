@@ -132,7 +132,46 @@ final class Account {
         await pullAddons()
         await pullProgress()
         await pullLibrary()
+        await pullCollections()
         lastSync = Date()
+    }
+
+    // MARK: collections («المجموعات»), the same blob the tablet keeps
+
+    @ObservationIgnored private var collectionsFromServer = false
+    @ObservationIgnored private var collectionsPush: Task<Void, Never>?
+
+    func pullCollections() async {
+        guard let token = await token(), let store else { return }
+        let (code, body) = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_pull_collections", headers: auth(token),
+                                           body: ["p_profile_id": profileIndex])
+        guard (200..<300).contains(code), let rows = body as? [JSON], let blob = rows.first,
+              let raw = blob["collections_json"], !(raw is NSNull),
+              let data = try? JSONSerialization.data(withJSONObject: raw),
+              let list = try? JSONDecoder().decode([MawjCollection].self, from: data) else { return }
+        if list == store.collections { return }
+        collectionsFromServer = true
+        store.collections = list
+        collectionsFromServer = false
+    }
+
+    /// Sends the collections half a second after the last change here.
+    func pushCollectionsSoon() {
+        guard !collectionsFromServer, signedIn, store?.feature(.syncAccount) == true else { return }
+        collectionsPush?.cancel()
+        collectionsPush = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            await self?.pushCollections()
+        }
+    }
+
+    private func pushCollections() async {
+        guard let token = await token(), let store,
+              let data = try? JSONEncoder().encode(store.collections),
+              let json = try? JSONSerialization.jsonObject(with: data) else { return }
+        _ = await Http.send("\(Config.supaURL)/rest/v1/rpc/sync_push_collections", headers: auth(token),
+                            body: ["p_profile_id": profileIndex, "p_collections_json": json, "p_origin_client_id": clientId] as [String: Any])
     }
 
     // MARK: profiles

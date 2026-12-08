@@ -31,16 +31,27 @@ struct RootView: View {
                 // «واجهة موج الجديدة» (as on the tablet): the slim see-through rail on the start
                 // side; the old glass rail otherwise.
                 HStack(spacing: 0) {
-                    if store.feature(.mawjStage) { MawjSlimRail() } else { TabRail() }
+                    if store.feature(.mawjStage) {
+                        MawjSlimRail()
+                            .offset(x: model.navHidden ? 90 : 0)
+                            .opacity(model.navHidden ? 0 : 1)
+                            .frame(width: model.navHidden ? 0 : MawjSlimRail.width)
+                    } else { TabRail() }
                     tabs
                 }
+                .animation(.easeInOut(duration: 0.24), value: model.navHidden)
             } else {
                 // The iPhone shape: every page keeps iPhone measures, even on a wide screen (an iPad
                 // set to «آيفون»), in a phone-wide column at the centre. The new look floats the
                 // tablet app's phone bar (the dock) over the pages.
                 tabs
                     .safeAreaInset(edge: .bottom) {
-                        if store.feature(.mawjStage) { MawjDock().padding(.bottom, 2) } else { TabBar().padding(.bottom, 2) }
+                        Group {
+                            if store.feature(.mawjStage) { MawjDock().padding(.bottom, 2) } else { TabBar().padding(.bottom, 2) }
+                        }
+                        .offset(y: model.navHidden ? 160 : 0)
+                        .opacity(model.navHidden ? 0 : 1)
+                        .animation(.easeInOut(duration: 0.24), value: model.navHidden)
                     }
                     .frame(maxWidth: Self.phoneWidth)
                     .frame(maxWidth: .infinity)
@@ -93,6 +104,14 @@ struct RootView: View {
                 .accessibilityHidden(model.tab != tab)
             }
         }
+        // «إخفاء الشريط أثناء التمرير» (off by default, as on the tablet): hides on the way down and
+        // comes back on the way up.
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { v in
+            guard store.navHideOnScroll else { return }
+            if v.translation.height < -28 { model.navHidden = true } else if v.translation.height > 28 { model.navHidden = false }
+        })
+        .onChange(of: model.tab) { model.navHidden = false }
+        .onChange(of: store.navHideOnScroll) { model.navHidden = false }
     }
 
     @ViewBuilder private func page(_ tab: Tab) -> some View {
@@ -104,6 +123,7 @@ struct RootView: View {
         case .lists: ListsTabView()
         case .search: SearchView()
         case .library: LibraryView()
+        case .liveTv: LiveTvView()
         case .settings: SettingsView()
         }
     }
@@ -132,6 +152,12 @@ struct RootView: View {
         case .tiers: TierListView()
         case .upcoming: UpcomingView()
         case .notifications: NotificationsView()
+        case .folder(let c, let f): FolderView(collectionId: c, folderId: f)
+        case .collections: CollectionsEditorView()
+        case .collectionEdit(let id): CollectionEditView(id: id)
+        case .folderEdit(let c, let f): FolderEditView(collectionId: c, folderId: f)
+        case .navSettings: NavSettingsView()
+        case .liveSources: LiveTvSourcesView()
         }
     }
 }

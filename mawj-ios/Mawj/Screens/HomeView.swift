@@ -65,6 +65,33 @@ struct HomeView: View {
                     }
                 }
                 if !loaded { ForEach(0..<3, id: \.self) { _ in RowSkeleton() } }
+                if type == nil && stage {
+                    // «الجزر»: the collections with folders, after the rows (as on the tablet).
+                    let islands = store.collections.filter { !$0.folders.isEmpty }
+                    if !islands.isEmpty { MawjIslands(collections: islands).padding(.top, 10) }
+                } else if type == nil {
+                    // The classic look: a row of folder chips per collection.
+                    ForEach(store.collections.filter { !$0.folders.isEmpty }) { c in
+                        VStack(alignment: .leading, spacing: 10) {
+                            SectionTitle(text: c.title).padding(.horizontal, 20)
+                            ScrollView(.horizontal) {
+                                HStack(spacing: 10) {
+                                    ForEach(c.folders) { f in
+                                        Button { model.push(.folder(c.id, f.id)) } label: {
+                                            Text(f.label).font(MawjFont.body(14)).foregroundStyle(p.ink)
+                                                .padding(.horizontal, 18).frame(minHeight: 44)
+                                                .background(p.elevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.accent.opacity(0.22)))
+                                        }
+                                        .buttonStyle(PressStyle())
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                            }
+                            .scrollIndicators(.hidden)
+                        }
+                    }
+                }
                 if type == nil && stage && store.feature(.countdown) { NextStrip() }
             }
             .padding(.top, stage && !hero.isEmpty ? 0 : 12)

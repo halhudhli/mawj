@@ -53,8 +53,11 @@ enum Addons {
         await installed(urls).flatMap { $0.catalogs.filter { !$0.needsExtra } }
     }
 
-    static func catalog(_ def: CatalogDef, skip: Int = 0) async -> [MetaPreview] {
-        let extra = skip > 0 ? "/skip=\(skip)" : ""
+    static func catalog(_ def: CatalogDef, skip: Int = 0, genre: String? = nil) async -> [MetaPreview] {
+        var extras: [String] = []
+        if let genre, !genre.isEmpty { extras.append("genre=\(Http.enc(genre))") }
+        if skip > 0 { extras.append("skip=\(skip)") }
+        let extra = extras.isEmpty ? "" : "/" + extras.joined(separator: "&")
         guard let o = await Http.getJSON("\(def.addonBase)/catalog/\(def.type)/\(Http.enc(def.id))\(extra).json") else { return [] }
         return o.arr("metas").compactMap { preview($0, def.type) }
     }

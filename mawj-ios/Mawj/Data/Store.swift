@@ -20,6 +20,8 @@ enum Feature: String, CaseIterable, Identifiable {
     case companion, trivia, soundtrack, filmingLocations, bookVsScreen, endingExplained, characterGuide, parentsGuide, describeSearch
     case whoInScene, episodeQuiz, seriesMemory, filmGrain, moonLoader, swashTitles, sceneArt
     case streamRanking, hideCamReleases, heatmap, diary, franchises, discoveryQueue, guessGame, heroTilt, timeTint, animeSection
+    // Tablet parity, batch 6
+    case islandsChart
 
     var id: String { rawValue }
 
@@ -114,6 +116,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .heroTilt: "خلفية الرئيسية تتحرك مع الميلان"
         case .timeTint: "ألوان حسب الوقت"
         case .animeSection: "قسم الأنمي"
+        case .islandsChart: "الجزر خريطة بحرية"
         }
     }
 
@@ -208,6 +211,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .heroTilt: "تتحرك الصورة الكبيرة في الأعلى قليلاً مع ميلان الجهاز."
         case .timeTint: "تدفأ الإضاءة أعلى الشاشات وقت الغروب وتهدأ ليلاً."
         case .animeSection: "تبويب مستقل لأقسام الأنمي من الإضافات مثل Anime Kitsu."
+        case .islandsChart: "بطاقات «الجزر» على شكل جزر، مع طرق بحرية ووردة بوصلة."
         }
     }
 
@@ -247,6 +251,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .discoveryQueue, .guessGame: .discover
         case .heroTilt, .timeTint: .look
         case .animeSection: .other
+        case .islandsChart: .look
         }
     }
 }
@@ -314,6 +319,21 @@ final class Store {
     /// «اقتراح المساء»: the hour it arrives.
     var eveningHour: Int = (UserDefaults.standard.object(forKey: "eveningHour") as? Int) ?? 21 { didSet { d.set(eveningHour, forKey: "eveningHour") } }
 
+    /// «المجموعات»: the tablet's collections (folders of catalogs and TMDB sources).
+    var collections: [MawjCollection] = [] { didSet { if let data = try? JSONEncoder().encode(collections) { d.set(data, forKey: "collections") } } }
+    /// Told when the collections change here, so the account copy follows.
+    @ObservationIgnored var onCollectionsChange: (() -> Void)?
+
+    /// The tab bar's settings (as on the tablet): which tabs show, hiding while scrolling, badges.
+    var navShowMovies: Bool = (UserDefaults.standard.object(forKey: "nav.movies") as? Bool) ?? true { didSet { d.set(navShowMovies, forKey: "nav.movies") } }
+    var navShowSeries: Bool = (UserDefaults.standard.object(forKey: "nav.series") as? Bool) ?? true { didSet { d.set(navShowSeries, forKey: "nav.series") } }
+    var navShowLists: Bool = (UserDefaults.standard.object(forKey: "nav.lists") as? Bool) ?? true { didSet { d.set(navShowLists, forKey: "nav.lists") } }
+    var navHideOnScroll: Bool = UserDefaults.standard.bool(forKey: "nav.hideOnScroll") { didSet { d.set(navHideOnScroll, forKey: "nav.hideOnScroll") } }
+    var navBadges: Bool = (UserDefaults.standard.object(forKey: "nav.badges") as? Bool) ?? true { didSet { d.set(navBadges, forKey: "nav.badges") } }
+    /// «البث المباشر» shows as a tab once a playlist is added (and this is on).
+    var liveTvInNav: Bool = (UserDefaults.standard.object(forKey: "live.nav") as? Bool) ?? true { didSet { d.set(liveTvInNav, forKey: "live.nav") } }
+    var liveTvHasSource: Bool = UserDefaults.standard.bool(forKey: "live.has") { didSet { d.set(liveTvHasSource, forKey: "live.has") } }
+
     var watchedCount: Int { watched.count }
 
     /// Adds watch time (seconds) to today's count.
@@ -345,6 +365,7 @@ final class Store {
         }
         disabledAddons = Set(d.stringArray(forKey: "addonsOff") ?? [])
         if let data = d.data(forKey: "userLists"), let l = try? JSONDecoder().decode([UserList].self, from: data) { lists = l }
+        collections = d.data(forKey: "collections").flatMap { try? JSONDecoder().decode([MawjCollection].self, from: $0) } ?? []
         loadIdeas()
     }
 
@@ -404,7 +425,10 @@ final class Store {
     /// The keys a backup carries (settings, library, lists, positions). Keys and sign-ins stay out.
     static let backupKeys = ["addons", "addonsOff", "features", "world", "layout", "subLang", "audioLang", "subSize",
                              "library", "progress", "watched", "recentSearches", "userLists", "customAccent", "kidsLimit",
-                             "watchLog", "ratings", "tiers", "tierItems", "monthGoal", "eveningHour", "notes"]
+                             "watchLog", "ratings", "tiers", "tierItems", "monthGoal", "eveningHour", "notes",
+                             "collections", "nav.movies", "nav.series", "nav.lists", "nav.hideOnScroll", "nav.badges", "live.nav",
+                             "live.playlists", "live.favorites", "live.epg", "settings.playback", "settings.home", "settings.posters",
+                             "settings.splash", "settings.font", "servers.media"]
 
     /// Re-reads everything after a backup is restored.
     func reloadFromDefaults() {
@@ -422,6 +446,7 @@ final class Store {
         lists = d.data(forKey: "userLists").flatMap { try? JSONDecoder().decode([UserList].self, from: $0) } ?? []
         customAccent = d.integer(forKey: "customAccent")
         kidsLimit = (d.object(forKey: "kidsLimit") as? Int) ?? 90
+        collections = d.data(forKey: "collections").flatMap { try? JSONDecoder().decode([MawjCollection].self, from: $0) } ?? []
         loadIdeas()
         catalogVersion += 1
     }

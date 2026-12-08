@@ -21,6 +21,7 @@ struct MawjApp: App {
                 .environment(\.locale, Locale(identifier: "ar"))
                 .task {
                     account.attach(store)
+                    store.onCollectionsChange = { [weak account] in account?.pushCollectionsSoon() }
                     store.onLibraryChange = { [weak account] m, adding in
                         if adding { account?.pushLibrary(add: m) } else { account?.pushLibrary(remove: m) }
                     }
@@ -87,17 +88,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 enum Tab: String, CaseIterable, Identifiable {
-    case home, movies, series, anime, lists, search, library, settings
+    case home, movies, series, anime, lists, search, library, liveTv, settings
     var id: String { rawValue }
 
-    /// The tabs shown, in the tablet's order; «أنمي» follows its switch.
+    /// The tabs shown, in the tablet's order; «أنمي» follows its switch, «البث المباشر» shows once a
+    /// playlist is added. Under the new look the settings are the profile picture (at the top of the
+    /// slim rail, at the end of the dock), as on the tablet, so they are not a tab of their own.
     @MainActor static func shown(_ store: Store, rail: Bool = false) -> [Tab] {
         allCases.filter { t in
             switch t {
+            case .movies: store.navShowMovies
+            case .series: store.navShowSeries
             case .anime: store.feature(.animeSection)
-            case .lists: store.feature(.userLists)
-            // On the slim rail the profile picture at its top opens the settings, as on the tablet.
-            case .settings: !(rail && store.feature(.mawjStage))
+            case .lists: store.feature(.userLists) && store.navShowLists
+            case .liveTv: store.liveTvHasSource && store.liveTvInNav
+            case .settings: !store.feature(.mawjStage)
             default: true
             }
         }
@@ -112,6 +117,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .lists: "قوائمي"
         case .search: "البحث"
         case .library: "المكتبة"
+        case .liveTv: "البث المباشر"
         case .settings: "الإعدادات"
         }
     }
@@ -125,6 +131,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .lists: "book-open-turn"
         case .search: "search-scan"
         case .library: "book-open-turn"
+        case .liveTv: "radio-tower-broadcast"
         case .settings: "sliders-move"
         }
     }
@@ -138,6 +145,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .lists: "bookmark"
         case .search: "magnifyingglass"
         case .library: "books.vertical"
+        case .liveTv: "antenna.radiowaves.left.and.right"
         case .settings: "slider.horizontal.3"
         }
     }
@@ -166,6 +174,12 @@ enum Route: Hashable {
     case person(TmdbPerson)
     case discovery
     case guess
+    case folder(String, String)
+    case collections
+    case collectionEdit(String)
+    case folderEdit(String, String)
+    case navSettings
+    case liveSources
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.
@@ -173,6 +187,8 @@ enum Route: Hashable {
 @Observable
 final class AppModel {
     var tab: Tab = .home
+    /// «إخفاء الشريط أثناء التمرير»: set while the page scrolls down.
+    var navHidden = false
     /// Each tab's pages as routes (not an opaque path), so the shell knows which page is on top.
     var paths: [Tab: [Route]] = [:]
     var playing: PlayRequest?

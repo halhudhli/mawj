@@ -31,6 +31,9 @@ struct SettingsView: View {
                 VStack(spacing: 10) {
                     hall("الإضافات", motion: "puzzle-plug", detail: "\(store.addonUrls.count) إضافة") { model.push(.addons) }
                     hall("الخدمات", motion: "link-connect", detail: "Trakt وReal-Debrid وTorBox") { model.push(.services) }
+                    hall("المجموعات", motion: "book-open-turn", detail: store.collections.isEmpty ? "مجلدات من القوائم تظهر في «الجزر»" : "\(store.collections.count) مجموعة") { model.push(.collections) }
+                    hall("البث المباشر", motion: "radio-tower-broadcast", detail: store.liveTvHasSource ? "القوائم وحساب Xtream ودليل البرامج" : "إضافة قائمة M3U أو حساب Xtream") { model.push(.liveSources) }
+                    hall("الشريط", motion: "sliders-move", detail: "التبويبات الظاهرة والإخفاء أثناء التمرير") { model.push(.navSettings) }
                     if store.feature(.remote) {
                         hall("التحكم عن بعد", motion: "tv-channel", detail: MawjRemote.shared.paired?.name ?? "موج على التلفاز أو التابلت") { model.push(.remote) }
                     }
@@ -552,5 +555,31 @@ struct AdvancedView: View {
                 }
             }
         }
+    }
+}
+
+
+/// «الشريط»: which tabs show, and hiding the bar while scrolling (as on the tablet).
+struct NavSettingsView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        @Bindable var store = store
+        Form {
+            Section("التبويبات") {
+                Toggle("أفلام", isOn: $store.navShowMovies)
+                Toggle("مسلسلات", isOn: $store.navShowSeries)
+                Toggle("أنمي", isOn: store.binding(.animeSection))
+                Toggle("قوائمي", isOn: $store.navShowLists)
+                Toggle("البث المباشر", isOn: $store.liveTvInNav)
+            }
+            Section {
+                Toggle("إخفاء الشريط أثناء التمرير", isOn: $store.navHideOnScroll)
+            } footer: {
+                Text("يختفي الشريط عند النزول في الصفحة ويعود عند الصعود.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .navigationTitle("الشريط")
     }
 }

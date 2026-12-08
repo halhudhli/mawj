@@ -225,6 +225,7 @@ extension Tab {
         case .lists: "bookmark.fill"
         case .search: "magnifyingglass"
         case .library: "books.vertical.fill"
+        case .liveTv: "antenna.radiowaves.left.and.right"
         case .settings: "slider.horizontal.3"
         }
     }
@@ -262,10 +263,11 @@ struct MawjSlimRail: View {
         VStack(spacing: 10) {
             Button {
                 Haptic.tap(store)
-                if account.profiles.count > 1 { account.needsProfilePick = true } else { model.tab = .settings; model.push(.profile) }
-            } label: { ProfileDot(size: 38) }
+                if model.tab == .settings { model.paths[.settings] = [] } else { model.tab = .settings }
+            } label: { ProfileDot(size: 38).overlay(Circle().strokeBorder(model.tab == .settings ? p.accent : .clear, lineWidth: 2).padding(-3)) }
             .buttonStyle(PressStyle())
-            .accessibilityLabel("الملف الشخصي")
+            .simultaneousGesture(LongPressGesture().onEnded { _ in if account.profiles.count > 1 { account.needsProfilePick = true } })
+            .accessibilityLabel("الملف الشخصي والإعدادات")
             .padding(.bottom, 8)
             ForEach(Tab.shown(store, rail: true)) { tab in item(tab) }
             Spacer(minLength: 0)
@@ -344,6 +346,8 @@ struct MawjDock: View {
             ForEach(Tab.shown(store)) { tab in
                 MawjDockItem(tab: tab).frame(maxWidth: .infinity)
             }
+            // The profile picture at the end opens the settings (as on the tablet's phone bar).
+            MawjDockProfile().frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 8)
         .frame(height: 64)
@@ -374,6 +378,33 @@ struct MawjDock: View {
         .shadow(color: .black.opacity(0.5), radius: 18, y: 6)
         .padding(.horizontal, 14)
         .animation(.spring(response: 0.38, dampingFraction: 0.7), value: model.tab)
+    }
+}
+
+/// The dock's last item: the profile picture; it opens the settings, and with several profiles a
+/// long press picks one.
+private struct MawjDockProfile: View {
+    @Environment(Store.self) private var store
+    @Environment(Account.self) private var account
+    @Environment(AppModel.self) private var model
+    @Environment(\.mawj) private var p
+
+    var body: some View {
+        let on = model.tab == .settings
+        Button {
+            Haptic.tap(store)
+            if on { model.paths[.settings] = [] } else { model.tab = .settings }
+        } label: {
+            ProfileDot(size: 32)
+                .padding(3)
+                .overlay(Circle().strokeBorder(on ? p.accent : .clear, lineWidth: 2))
+                .frame(width: 46, height: 46)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .simultaneousGesture(LongPressGesture().onEnded { _ in if account.profiles.count > 1 { account.needsProfilePick = true } })
+        .accessibilityLabel("الملف الشخصي والإعدادات")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
