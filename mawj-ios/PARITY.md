@@ -166,3 +166,21 @@ in «الوسائط»), trailerFit (the whole trailer, letterboxed, instead of c
 cached on the device, «النص الأصلي» button; people's names stay as TMDB gives them), kidsProfile (code to turn it on/off, titles
 not rated G / PG / TV-Y / TV-G / TV-PG / U … in US, GB or SA are covered until the code is entered), kidsTimeLimit, privateMode
 (shows the option), secondScreen (what the linked screen plays: picture, episode, cast, behind-the-scenes facts).
+
+Batch 13 (player): filmReel («بكرة الفيلم»: the frame under the finger from AVFoundation when the container allows it — MP4 / MOV / HLS;
+mkv and other containers keep the time bubble, 10-second ticks and the finer scrub when the finger moves away from the bar — mpv has
+no second decoder for thumbnails here), subtitleDelayPerTitle, subtitleEncodingFix (auto / UTF-8 / Windows-1256 in the tools),
+subtitleFromFile (switch), perfMeter (frames per second and memory), Anime4K light and strong (the tablet's shader files, bundled)
+plus a sharp scaler, headphone surround (mpv af: extrastereo + crossfeed, as on the tablet).
+
+Batch 14 (plugins): plugin repositories with JavaScript scrapers run in JavaScriptCore, with the tablet's own shims (timers, fetch,
+AbortController, atob/btoa, URL, crypto.subtle and CryptoJS over CommonCrypto, TextEncoder, require) taken from JsBindings.kt, and
+the real cheerio (cheerio/slim bundled with esbuild) for require('cheerio'). Results appear as source groups; four scrapers at a
+time; repositories refresh every six hours. Not on iOS: RSA / ECDSA signing (as in the earlier iPhone build), WebAssembly bridge.
+
+Batch 15 (sources and title page): smartSource (rules page, ranking, the best source plays after a cancellable two-second wait),
+stream badge packs (the tablet's JSON packs: regex filters with pictures or coloured tags on each source; size badge switch),
+title-page section toggles («صفحة العمل»), compareTitles, media hub logos and videos (YouTube), animeThemes (AnimeThemes.moe
+openings / endings played in Mawj's player), top10Rank (classic home only, as on the tablet where the stage hides it).
+openingPreview: the title page already draws the row's picture, name and story at once while the page loads — done without a switch.
+posterMotion: Android-only on the tablet (off under the stage) — n/a.

@@ -510,3 +510,63 @@ extension Tmdb {
         return out
     }
 }
+
+// MARK: - Media hub and comparing (batch 15)
+
+struct TmdbVideo: Hashable, Identifiable {
+    var id: String { key }
+    let key: String
+    let name: String
+    let type: String
+}
+
+struct TmdbFacts: Hashable {
+    let id: Int
+    let kind: String
+    let name: String
+    let poster: String?
+    let year: String?
+    let score: Double?
+    let votes: Int?
+    let runtime: Int?
+    let genres: [String]
+    let budget: Int?
+    let revenue: Int?
+    let seasons: Int?
+    let episodes: Int?
+    let status: String?
+    let country: String?
+    let lead: [String]
+}
+
+extension Tmdb {
+    /// Logos of a title (PNG with transparency), Arabic and English first.
+    static func logos(tmdbId: Int, kind: String) async -> [String] {
+        guard let o = await get("/\(kind)/\(tmdbId)/images", "include_image_language=ar,en,null", ttl: 86400) else { return [] }
+        return o.arr("logos").prefix(12).compactMap { image($0.str("file_path"), size: "w500") }
+    }
+
+    /// Trailers, teasers, clips and featurettes on YouTube.
+    static func videos(tmdbId: Int, kind: String) async -> [TmdbVideo] {
+        guard let o = await get("/\(kind)/\(tmdbId)/videos", "include_video_language=ar,en,null", ttl: 86400) else { return [] }
+        return o.arr("results").filter { $0.str("site") == "YouTube" }.prefix(20).compactMap { v in
+            guard let k = v.str("key") else { return nil }
+            return TmdbVideo(key: k, name: v.str("name") ?? "", type: v.str("type") ?? "")
+        }
+    }
+
+    /// Side-by-side facts for «قارن بين عملين».
+    static func facts(tmdbId: Int, kind: String) async -> TmdbFacts? {
+        guard let o = await get("/\(kind)/\(tmdbId)", "append_to_response=credits", ttl: 86400) else { return nil }
+        let budget = o.int("budget").flatMap { $0 > 0 ? $0 : nil }
+        let revenue = o.int("revenue").flatMap { $0 > 0 ? $0 : nil }
+        return TmdbFacts(id: tmdbId, kind: kind, name: o.str("title") ?? o.str("name") ?? "", poster: image(o.str("poster_path")),
+                         year: (o.str("release_date") ?? o.str("first_air_date")).map { String($0.prefix(4)) },
+                         score: Double(o.str("vote_average") ?? ""), votes: o.int("vote_count"),
+                         runtime: o.int("runtime") ?? o.strList("episode_run_time")?.first.flatMap { Int($0) },
+                         genres: o.arr("genres").compactMap { $0.str("name") }, budget: budget, revenue: revenue,
+                         seasons: o.int("number_of_seasons"), episodes: o.int("number_of_episodes"), status: o.str("status"),
+                         country: o.arr("production_countries").first?.str("name") ?? o.strList("origin_country")?.first,
+                         lead: (o.obj("credits")?.arr("cast") ?? []).prefix(3).compactMap { $0.str("name") })
+    }
+}

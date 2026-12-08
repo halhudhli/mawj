@@ -37,7 +37,12 @@ targets:
         excludes:
           - "Resources/Info.plist"
           - "Resources/Mawj.entitlements"
+          - "Resources/Plugins"
       - path: Shared
+      # The plugin runtime's shims and cheerio, read from «Plugins/» in the bundle.
+      - path: Mawj/Resources/Plugins
+        type: folder
+        buildPhase: resources
       # The same animated icons, world video and still as the Android apps (one copy in the repo).
       - path: ../composeApp/src/commonMain/composeResources/files/motion
         type: folder
@@ -59,6 +64,10 @@ targets:
       - path: ../composeApp/src/commonMain/composeResources/font/mawj_swash.otf
         buildPhase: resources
       - path: ../iosApp/iosApp/SubtitleFonts
+        type: folder
+        buildPhase: resources
+      # Anime4K (MIT) for «تحسين الدقة», the same files as the tablet.
+      - path: ../composeApp/src/androidMain/assets/luxo_shaders
         type: folder
         buildPhase: resources
     dependencies:

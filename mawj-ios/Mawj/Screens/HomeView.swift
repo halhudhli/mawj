@@ -205,6 +205,12 @@ struct HeroCarousel: View {
 
 /// One catalog row; loads by itself when it scrolls into view.
 struct CatalogRow: View {
+    /// Popular and trending rows (the tablet's «أفضل 10» rule).
+    static func isRanked(_ title: String) -> Bool {
+        let t = title.lowercased()
+        return ["popular", "trending", "top", "رائج", "الأكثر", "شائع", "شعبي"].contains { t.contains($0) }
+    }
+
     let def: CatalogDef
     var isFirst: Bool = false
     var onLoaded: ([MetaPreview]) -> Void = { _ in }
@@ -230,9 +236,24 @@ struct CatalogRow: View {
                             Shimmer().frame(width: w, height: h).clipShape(RoundedRectangle(cornerRadius: stage ? 16 : 14))
                         }
                     }
-                    ForEach(items) { m in
-                        Button { model.push(.detail(m)) } label: { PosterCard(meta: m, width: w) }
-                            .buttonStyle(PressStyle())
+                    let ranked = !stage && store.feature(.top10Rank) && Self.isRanked(def.title) && items.count >= 5
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
+                        Button { model.push(.detail(m)) } label: {
+                            if ranked && i < 10 {
+                                // «أفضل 10»: a big rank number beside the first ten.
+                                HStack(alignment: .bottom, spacing: -14) {
+                                    Text("\(i + 1)").font(.system(size: 86, weight: .black, design: .rounded))
+                                        .foregroundStyle(.clear)
+                                        .overlay(Text("\(i + 1)").font(.system(size: 86, weight: .black, design: .rounded)).foregroundStyle(.white.opacity(0.14)))
+                                        .shadow(color: .black.opacity(0.4), radius: 4)
+                                        .environment(\.layoutDirection, .leftToRight)
+                                    PosterCard(meta: m, width: w)
+                                }
+                            } else {
+                                PosterCard(meta: m, width: w)
+                            }
+                        }
+                        .buttonStyle(PressStyle())
                     }
                 }
                 .padding(.horizontal, 20)

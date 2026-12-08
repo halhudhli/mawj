@@ -78,6 +78,9 @@ struct RootView: View {
                     .transition(.opacity)
                     .zIndex(10)
             }
+            if store.feature(.perfMeter) {
+                VStack { HStack { Spacer(); PerfMeter() }; Spacer() }.padding(.top, 4).padding(.horizontal, 12).zIndex(11)
+            }
             if let toast = model.toast {
                 VStack {
                     Spacer()
@@ -215,6 +218,7 @@ struct RootView: View {
         case .watchTogether: WatchTogetherView()
         case .youtube: YouTubeHallView()
         case .secondScreen: SecondScreenView()
+        case .plugins: PluginsView()
         }
     }
 }

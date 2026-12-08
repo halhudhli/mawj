@@ -12,6 +12,9 @@ struct SettingsPageView: View {
         case "home": HomeSettingsView()
         case "posters": PosterSettingsView()
         case "splash": SplashSettingsView()
+        case "smart": SmartSourceSettingsView()
+        case "badges": BadgePackSettingsView()
+        case "title": TitleSectionsSettingsView()
         default: FontsSettingsView()
         }
     }

@@ -15,6 +15,7 @@ struct DetailView: View {
     @State private var extras: TmdbExtras?
     /// The kids gate stops waiting for the rating once the page has loaded (no rating = not for kids).
     @State private var kidsChecked = false
+    @State private var sections = TitleSections.shared
     @State private var opening: Int?
     @State private var creatingList = false
     @State private var newListName = ""
@@ -29,7 +30,7 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if store.feature(.mawjStage) { stageMeta }
                     actions
-                    if let d = m.description {
+                    if let d = m.description, sections.shows("overview") {
                         if store.feature(.arabicTranslate) && MawjTranslate.needs(d) {
                             ArabicText(text: d)
                         } else {
@@ -49,20 +50,27 @@ struct DetailView: View {
                         }
                         MawjWhyCard(meta: meta, extras: extras)
                     }
-                    if store.feature(.personalNotes) || store.feature(.watchedOutside) {
+                    if sections.shows("actions"), store.feature(.personalNotes) || store.feature(.watchedOutside) {
                         TitleNotes(meta: m, minutes: extras?.runtime)
                     }
-                    if store.feature(.quotes) { SavedQuotesSection(meta: m) }
-                    CompanionCard(meta: m)
-                    if let extras, !extras.cast.isEmpty || !extras.crew.isEmpty { castRow(extras) }
-                    else if let meta, !meta.cast.isEmpty || !meta.directors.isEmpty { people(meta) }
-                    if let meta, m.isSeries, !meta.videos.isEmpty { episodes(meta) }
-                    if store.feature(.franchises), let cid = extras?.collectionId { FranchiseRow(collectionId: cid, current: m.name) }
-                    if let extras, !extras.similar.isEmpty { similarRow(extras.similar) }
-                    if let extras, !extras.studios.isEmpty || !extras.networks.isEmpty {
+                    if sections.shows("actions"), store.feature(.quotes) { SavedQuotesSection(meta: m) }
+                    if sections.shows("companion") { CompanionCard(meta: m) }
+                    if sections.shows("cast") {
+                        if let extras, !extras.cast.isEmpty || !extras.crew.isEmpty { castRow(extras) }
+                        else if let meta, !meta.cast.isEmpty || !meta.directors.isEmpty { people(meta) }
+                    }
+                    if sections.shows("episodes"), let meta, m.isSeries, !meta.videos.isEmpty { episodes(meta) }
+                    if sections.shows("collection"), store.feature(.franchises), let cid = extras?.collectionId { FranchiseRow(collectionId: cid, current: m.name) }
+                    if sections.shows("similar"), let extras, !extras.similar.isEmpty { similarRow(extras.similar) }
+                    if sections.shows("production"), let extras, !extras.studios.isEmpty || !extras.networks.isEmpty {
                         CompanyChips(companies: extras.networks + extras.studios)
                     }
-                    TitleIdeas(meta: m, full: meta, extras: extras)
+                    if sections.shows("actions") { TitleIdeas(meta: m, full: meta, extras: extras) }
+                    if sections.shows("media"), store.feature(.mediaGallery), let extras {
+                        TitleMediaExtras(meta: m, tmdbId: extras.tmdbId, kind: extras.mediaType,
+                                         anime: m.type == "anime" || (meta?.preview.genres ?? m.genres).contains { $0.localizedCaseInsensitiveContains("anim") || $0.contains("أنمي") || $0.contains("رسوم") })
+                    }
+                    if store.feature(.compareTitles), let extras { CompareButton(tmdbId: extras.tmdbId, kind: extras.mediaType) }
                     if failed && meta == nil {
                         ErrorState(message: "تعذّر جلب تفاصيل العمل.") { Task { await load() } }
                     }

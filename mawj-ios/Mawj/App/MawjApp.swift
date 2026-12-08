@@ -29,6 +29,7 @@ struct MawjApp: App {
                     _ = Downloads.shared
                     await account.syncNow()
                     await MawjAlerts.refresh(store)
+                    if store.feature(.plugins) { Task { await Plugins.shared.refreshIfDue() } }
                     if let v = await UpdateCheck.newer() { model.show("نسخة جديدة \(v) متوفرة في إصدار iphone-swift.") }
                 }
                 .onOpenURL { url in model.open(url, store: store) }
@@ -188,6 +189,7 @@ enum Route: Hashable {
     case watchTogether
     case youtube
     case secondScreen
+    case plugins
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

@@ -27,7 +27,7 @@ struct TitleIdeas: View {
             if store.feature(.finishPlan), meta.isSeries, let full { finishPlan(full) }
             if store.feature(.episodeMap), !scores.isEmpty { episodeMap }
             if store.feature(.whereToWatch), !providers.isEmpty { whereToWatch }
-            if store.feature(.mediaGallery), !backdrops.isEmpty || !posters.isEmpty { gallery }
+            if store.feature(.mediaGallery), TitleSections.shared.shows("media"), !backdrops.isEmpty || !posters.isEmpty { gallery }
             if store.feature(.rateAfter) { myRating }
             if store.feature(.shareCard) {
                 Button { Task { await makeCard() } } label: {

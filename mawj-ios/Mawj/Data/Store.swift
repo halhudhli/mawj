@@ -34,6 +34,12 @@ enum Feature: String, CaseIterable, Identifiable {
     case picturePack, soundPack, youtube, youtubeAdBlock, companyHall
     // Tablet parity, batch 12
     case widgetNext, seriesStatus, releaseReminders, saveImages, trailerFit, arabicTranslate, kidsProfile, kidsTimeLimit, privateMode, secondScreen
+    // Tablet parity, batch 13
+    case filmReel, subtitleDelayPerTitle, subtitleEncodingFix, subtitleFromFile, perfMeter
+    // Tablet parity, batch 14
+    case plugins
+    // Tablet parity, batch 15
+    case smartSource, compareTitles, animeThemes, top10Rank
 
     var id: String { rawValue }
 
@@ -173,6 +179,16 @@ enum Feature: String, CaseIterable, Identifiable {
         case .kidsTimeLimit: "حد المشاهدة اليومي للأطفال"
         case .privateMode: "الوضع الخاص"
         case .secondScreen: "الشاشة الثانية"
+        case .filmReel: "بكرة الفيلم"
+        case .subtitleDelayPerTitle: "توقيت الترجمة لكل عمل"
+        case .subtitleEncodingFix: "ترميز الترجمة"
+        case .subtitleFromFile: "ترجمة من ملف"
+        case .perfMeter: "مقياس الأداء"
+        case .plugins: "الإضافات البرمجية"
+        case .smartSource: "المصدر الذكي"
+        case .compareTitles: "قارن بين عملين"
+        case .animeThemes: "شارات الأنمي"
+        case .top10Rank: "أفضل 10"
         }
     }
 
@@ -297,8 +313,8 @@ enum Feature: String, CaseIterable, Identifiable {
         case .animatedCatalog: "بطاقات المنصات والشبكات تعبرها لمعة خفيفة."
         case .screensaver: "بعد ثلاث دقائق دون استخدام: خلفيات الأعمال تتحرك ببطء مع الساعة، وأي لمسة تُعيد التطبيق."
         case .ambientGlow: "وهج خفيف على أطراف الشاشة بألوان المشهد."
-        case .picturePack: "في أدوات المشغّل: نعومة الحركة (مطابقة سرعة الشاشة)، وإزالة التكتل."
-        case .soundPack: "في أدوات المشغّل: توحيد مستوى الصوت بين المصادر، وتعويض تأخير السماعات اللاسلكية لكل سماعة."
+        case .picturePack: "في أدوات المشغّل: نعومة الحركة (مطابقة سرعة الشاشة)، وإزالة التكتل، وتحسين الدقة (حدّة للأفلام، وAnime4K للأنمي)."
+        case .soundPack: "في أدوات المشغّل: توحيد مستوى الصوت، وصوت محيطي للسماعات، وتعويض تأخير السماعات اللاسلكية لكل سماعة."
         case .youtube: "قاعة في «حسابي» تفتح يوتيوب داخل التطبيق."
         case .youtubeAdBlock: "في صفحة يوتيوب داخل موج: تُحجب طلبات الإعلانات وتُخفى بطاقاتها."
         case .companyHall: "صفحة شركة الإنتاج كقاعة سينما: شاشة وستائر وشريط فيلم للعصور والأعمال الأيقونية."
@@ -312,6 +328,16 @@ enum Feature: String, CaseIterable, Identifiable {
         case .kidsTimeLimit: "في وضع الأطفال يتوقف المشغّل عند انتهاء الحد اليومي."
         case .privateMode: "يُظهر خيار «الوضع الخاص» في «حسابي»: لا يُحفظ شيء ولا يُرسل أثناء تشغيله."
         case .secondScreen: "قاعة تعرض ما يُشاهَد على الشاشة المرتبطة: الصورة والحلقة وأبطالها ومعلومات من خلف الكواليس."
+        case .filmReel: "أثناء السحب على شريط الوقت: صورة اللحظة (حين يسمح نوع الملف)، وعلامات كل عشر ثوانٍ، وسحب أدق بإبعاد الإصبع عن الشريط."
+        case .subtitleDelayPerTitle: "تعديل توقيت الترجمة يُحفظ للمسلسل كله (وللفيلم) ويعود في المرة القادمة."
+        case .subtitleEncodingFix: "نص الترجمة يُقرأ بقاعدة واحدة (UTF-8 كما هو، والعربي بترميز Windows-1256 يُصلَح)، مع اختيار يدوي في أدوات المشغّل."
+        case .subtitleFromFile: "من أدوات المشغّل: تحميل ملف ترجمة من الجهاز أو من «الملفات»."
+        case .perfMeter: "مقياس صغير في الزاوية: الإطارات في الثانية والذاكرة، لمعرفة مصدر البطء."
+        case .plugins: "أدوات المصادر من مستودعات الإضافات البرمجية (JavaScript) تعمل داخل الجهاز وتظهر في قائمة المصادر."
+        case .smartSource: "قواعد لترتيب المصادر (الجودة والحجم والكلمات والترجمة العربية) ويبدأ التشغيل بأفضلها مباشرة. تُضبط من الإعدادات ← المصدر الذكي."
+        case .compareTitles: "في صفحة العمل: مقارنة عملين جنباً إلى جنب (السنة والتقييم والمدة والميزانية والإيرادات والبطولة)."
+        case .animeThemes: "في «الوسائط» لصفحة الأنمي: شارات البداية والنهاية من AnimeThemes تُشغَّل في مشغّل موج."
+        case .top10Rank: "في الشكل الكلاسيكي للرئيسية: صفوف الأكثر شهرة والرائج تعرض أول عشرة بأرقام كبيرة."
         }
     }
 
@@ -319,6 +345,7 @@ enum Feature: String, CaseIterable, Identifiable {
         switch self {
         case .worldStill, .themeByTime, .newEpisodeAlerts, .eveningPick, .memories, .heroTrailer: false
         case .uiSounds, .ambientSea, .posterRotate, .screensaver, .ambientGlow: false
+        case .perfMeter: false
         default: true
         }
     }
@@ -368,6 +395,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .trailerFit: .look
         case .kidsProfile, .kidsTimeLimit, .privateMode: .other
         case .secondScreen: .discover
+        case .filmReel, .subtitleDelayPerTitle, .subtitleEncodingFix, .subtitleFromFile: .playback
+        case .perfMeter: .other
+        case .plugins, .smartSource: .playback
+        case .compareTitles, .animeThemes: .title
+        case .top10Rank: .look
         }
     }
 }
@@ -550,7 +582,7 @@ final class Store {
                              "watchLog", "ratings", "tiers", "tierItems", "monthGoal", "eveningHour", "notes",
                              "collections", "nav.movies", "nav.series", "nav.lists", "nav.hideOnScroll", "nav.badges", "live.nav",
                              "live.playlists", "live.favorites", "live.epg", "settings.playback", "settings.home", "settings.posters",
-                             "settings.splash", "settings.font", "servers.media", "followedPeople"] + AppSettings.backupKeys
+                             "settings.splash", "settings.font", "servers.media", "followedPeople", "plugins.repos", "settings.titleHidden"] + StreamRules.backupKeys + AppSettings.backupKeys
 
     /// Re-reads everything after a backup is restored.
     func reloadFromDefaults() {

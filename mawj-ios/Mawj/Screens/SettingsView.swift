@@ -37,9 +37,15 @@ struct SettingsView: View {
                     hall("التشغيل", motion: "film-advance", detail: "المشغّل والترجمة والتشغيل التلقائي") { model.push(.settingsPage("playback")) }
                     hall("متابعة المشاهدة", motion: "film-advance", detail: "الظهور ونمط البطاقات") { model.push(.settingsPage("continue")) }
                     hall("الرئيسية", motion: "home-write", detail: "القسم المميز وترتيب الكتالوجات وإخفاؤها") { model.push(.settingsPage("home")) }
+                    hall("صفحة العمل", motion: "sparkles-spark", detail: "إظهار أقسام صفحة العمل وإخفاؤها") { model.push(.settingsPage("title")) }
+                    if store.feature(.smartSource) {
+                        hall("المصدر الذكي", motion: "film-advance", detail: StreamRules.shared.smart.enabled ? "مفعّل" : "قواعد ترتيب المصادر والتشغيل المباشر") { model.push(.settingsPage("smart")) }
+                    }
+                    hall("شارات المصادر", motion: "sparkles-spark", detail: StreamRules.shared.packs.isEmpty ? "استيراد حزمة شارات" : "\(StreamRules.shared.packs.count) حزمة") { model.push(.settingsPage("badges")) }
                     hall("البطاقات", motion: "sparkles-spark", detail: "عرض البطاقة وزواياها والتسميات") { model.push(.settingsPage("posters")) }
                     hall("الخطوط", motion: "sparkles-spark", detail: "خط النصوص وإضافة خط من الجهاز") { model.push(.settingsPage("fonts")) }
                     hall("شاشة الافتتاحية", motion: "sparkles-spark", detail: AppSettings.shared.splash ? "مفعّلة" : "متوقفة") { model.push(.settingsPage("splash")) }
+                    hall("الإضافات البرمجية", motion: "link-connect", detail: Plugins.shared.repos.isEmpty ? "مستودعات أدوات المصادر" : "\(Plugins.shared.scrapers.filter(\.enabled).count) أداة مفعّلة") { model.push(.plugins) }
                     hall("خوادم الوسائط", motion: "link-connect", detail: MediaServers.shared.servers.isEmpty ? "Jellyfin وEmby" : "\(MediaServers.shared.servers.count) خادم") { model.push(.mediaServers) }
                     if store.feature(.remote) {
                         hall("التحكم عن بعد", motion: "tv-channel", detail: MawjRemote.shared.paired?.name ?? "موج على التلفاز أو التابلت") { model.push(.remote) }

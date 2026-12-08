@@ -75,8 +75,9 @@ final class PlayerModel: PlayerSystemControlHandler {
         if !store.feature(.hardwareDecode) {
             vc.setStringProperty("hwdec", "no")
         }
-        subDelay = store.subDelay(request.meta.id)
-        vc.setStringProperty("sub-codepage", "auto")
+        // «توقيت الترجمة لكل عمل»: kept for the whole series (and the film) when the switch is on.
+        subDelay = store.feature(.subtitleDelayPerTitle) ? store.subDelay(request.meta.id) : 0
+        vc.setStringProperty("sub-codepage", store.feature(.subtitleEncodingFix) ? "auto" : "utf-8")
         subtitleFont = UserDefaults.standard.string(forKey: "subFont") ?? "auto"
         applySubtitleFont()
         applySubtitleLook()
@@ -109,7 +110,7 @@ final class PlayerModel: PlayerSystemControlHandler {
     private var percent: Double { duration > 0 ? Double(position) / Double(duration) * 100 : 0 }
 
     private func scrobble(_ action: String) {
-        guard store?.feature(.trakt) ?? false, !(store?.privateMode ?? false), !request.meta.id.hasPrefix("live:") else { return }
+        guard store?.feature(.trakt) ?? false, !(store?.privateMode ?? false), !request.meta.id.hasPrefix("live:") && !request.meta.id.hasPrefix("theme:") else { return }
         Trakt.shared.scrobble(action, meta: request.meta, episode: request.episode, progress: percent)
     }
 
@@ -167,7 +168,7 @@ final class PlayerModel: PlayerSystemControlHandler {
 
     func save(force: Bool = false) {
         // Live channels have no place to come back to.
-        guard let store, duration > 0, position > 0, !request.meta.id.hasPrefix("live:") else { return }
+        guard let store, duration > 0, position > 0, !request.meta.id.hasPrefix("live:") && !request.meta.id.hasPrefix("theme:") else { return }
         lastSaved = Date()
         let p = Progress(meta: request.meta, videoId: request.videoId, season: request.episode?.season ?? 0,
                          episode: request.episode?.number ?? 0, episodeTitle: request.episode?.title,
@@ -301,7 +302,7 @@ final class PlayerModel: PlayerSystemControlHandler {
     func changeDelay(_ delta: Double) {
         subDelay = (subDelay + delta * 10).rounded() / 10
         vc.setSubtitleDelayMs(Int(subDelay * 1000))
-        store?.saveSubDelay(request.meta.id, subDelay)
+        if store?.feature(.subtitleDelayPerTitle) ?? false { store?.saveSubDelay(request.meta.id, subDelay) }
     }
 
     func applySubtitleLook() {
@@ -409,11 +410,53 @@ final class PlayerModel: PlayerSystemControlHandler {
     /// 0 off, 1 clearer dialogue, 2 night (loud parts held down).
     func setAudioFx(_ mode: Int) {
         audioFx = mode
-        switch mode {
-        case 1: vc.setStringProperty("af", "lavfi=[highpass=f=120,lowpass=f=7500,dynaudnorm=f=150:g=15:p=0.9]")
-        case 2: vc.setStringProperty("af", "lavfi=[acompressor=threshold=0.05:ratio=8:attack=10:release=300:makeup=3,dynaudnorm=f=250:g=21]")
-        default: vc.setStringProperty("af", "")
+        applyAudioChain()
+    }
+
+    /// One audio chain from every sound switch: dialogue or night, levelling, headphone surround.
+    func applyAudioChain() {
+        var chain: [String] = []
+        switch audioFx {
+        case 1: chain.append("lavfi=[highpass=f=120,lowpass=f=7500,dynaudnorm=f=150:g=15:p=0.9]")
+        case 2: chain.append("lavfi=[acompressor=threshold=0.05:ratio=8:attack=10:release=300:makeup=3,dynaudnorm=f=250:g=21]")
+        default: if loudnessMatch { chain.append("lavfi=[loudnorm=I=-16:TP=-1.5:LRA=11]") }
         }
+        // «صوت محيطي للسماعات»: wider stereo, then crossfeed so the sound sits around the listener (as on the tablet).
+        if surround { chain.append("lavfi=[extrastereo=m=1.35]"); chain.append("lavfi=[crossfeed=strength=0.3:range=0.6]") }
+        vc.setStringProperty("af", chain.joined(separator: ","))
+    }
+
+    var surround = false
+
+    func setSurround(_ on: Bool) {
+        surround = on
+        applyAudioChain()
+    }
+
+    /// «تحسين الصورة» upscaling: 0 off, 1 sharp scaler (live action), 2 Anime4K light, 3 Anime4K strong.
+    var upscale = 0
+
+    static let anime4kLight = ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_S.glsl", "Anime4K_Upscale_CNN_x2_S.glsl", "Anime4K_AutoDownscalePre_x2.glsl"]
+    static let anime4kStrong = ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_M.glsl", "Anime4K_Upscale_CNN_x2_M.glsl", "Anime4K_AutoDownscalePre_x2.glsl"]
+    static let upscaleNames = ["بدون", "حدّة (للأفلام)", "أنمي · خفيف", "أنمي · قوي"]
+
+    func setUpscale(_ level: Int) {
+        upscale = level
+        let names = level == 2 ? Self.anime4kLight : (level == 3 ? Self.anime4kStrong : [])
+        let dir = Bundle.main.resourceURL?.appendingPathComponent("luxo_shaders")
+        let paths = names.compactMap { n in dir.map { $0.appendingPathComponent(n).path } }.filter { FileManager.default.fileExists(atPath: $0) }
+        vc.setStringProperty("scale", level == 1 ? "ewa_lanczossharp" : "bilinear")
+        vc.setStringProperty("glsl-shaders", paths.joined(separator: ":"))
+    }
+
+    /// «ترميز الترجمة»: one rule (UTF-8 kept, Arabic Windows-1256 repaired) with a manual choice.
+    var subCodepage = "auto"
+    static let codepages: [(key: String, title: String)] = [("auto", "تلقائي"), ("utf-8", "UTF-8"), ("cp1256", "عربي (Windows-1256)")]
+
+    func setSubCodepage(_ key: String) {
+        subCodepage = key
+        vc.setStringProperty("sub-codepage", key == "auto" ? "auto" : key)
+        vc.command("sub-reload", args: [], checkForErrors: false)
     }
 
     // «تحسين الصورة» and «تحسين الصوت» (mpv on the GPU).
@@ -439,7 +482,7 @@ final class PlayerModel: PlayerSystemControlHandler {
     /// «توحيد مستوى الصوت»: one loudness across sources (when no dialogue or night mode is on).
     func setLoudnessMatch(_ on: Bool) {
         loudnessMatch = on
-        if audioFx == 0 { vc.setStringProperty("af", on ? "lavfi=[loudnorm=I=-16:TP=-1.5:LRA=11]" : "") }
+        applyAudioChain()
     }
 
     /// The headphones or speaker in use now (their delay is kept per device).
@@ -1151,7 +1194,7 @@ struct PlayerScreen: View {
     }
 
     @ViewBuilder private var moreList: some View {
-        option("ترجمة من ملف…", selected: false) { importing = true }
+        if store.feature(.subtitleFromFile) { option("ترجمة من ملف…", selected: false) { importing = true } }
         option("خط الترجمة", detail: PlayerModel.subtitleFonts.first { $0.key == model.subtitleFont }?.title, selected: false) { panel = .fonts }
         if !model.chapters.isEmpty { option("الفصول", detail: "\(model.chapters.count)", selected: false) { panel = .chapters } }
         option("الأبعاد", detail: model.zoomFill ? "تكبير" : "ملاءمة", selected: model.zoomFill) { model.toggleZoom() }
@@ -1196,9 +1239,17 @@ struct PlayerScreen: View {
 
     private var toolGroups: [(String, [ToolTileItem])] {
         var subs: [ToolTileItem] = [
-            ToolTileItem(name: "ترجمة من ملف", symbol: "doc.badge.plus") { panel = nil; importing = true },
             ToolTileItem(name: "خط الترجمة", state: PlayerModel.subtitleFonts.first { $0.key == model.subtitleFont }?.title, symbol: "textformat") { panel = .fonts },
         ]
+        if store.feature(.subtitleFromFile) {
+            subs.append(ToolTileItem(name: "ترجمة من ملف", symbol: "doc.badge.plus") { panel = nil; importing = true })
+        }
+        if store.feature(.subtitleEncodingFix) {
+            let i = PlayerModel.codepages.firstIndex { $0.key == model.subCodepage } ?? 0
+            subs.append(ToolTileItem(name: "ترميز الترجمة", state: PlayerModel.codepages[i].title, symbol: "character.textbox", on: i != 0) {
+                model.setSubCodepage(PlayerModel.codepages[(i + 1) % PlayerModel.codepages.count].key)
+            })
+        }
         subs.append(ToolTileItem(name: "توقيت الترجمة", state: String(format: "%+.1f ث", model.subDelay), symbol: "timer", on: model.subDelay != 0) { panel = .subtitles })
         if store.feature(.subtitleTranslate) && Gemini.available && SubTranslate.source(model.addonSubtitles) != nil {
             let busy = model.translating.map { "\(Int($0 * 100))٪" }
@@ -1225,9 +1276,13 @@ struct PlayerScreen: View {
         if store.feature(.picturePack) {
             picture.append(ToolTileItem(name: "نعومة الحركة", state: model.smoothMotion ? "مفعّلة" : nil, symbol: "wind", on: model.smoothMotion) { model.setSmoothMotion(!model.smoothMotion) })
             picture.append(ToolTileItem(name: "إزالة التكتل", state: model.deband ? "مفعّلة" : nil, symbol: "square.grid.3x3.square", on: model.deband) { model.setDeband(!model.deband) })
+            picture.append(ToolTileItem(name: "تحسين الدقة", state: model.upscale == 0 ? nil : PlayerModel.upscaleNames[model.upscale], symbol: "sparkles.tv", on: model.upscale != 0) {
+                model.setUpscale((model.upscale + 1) % PlayerModel.upscaleNames.count)
+            })
         }
         if store.feature(.soundPack) {
             picture.append(ToolTileItem(name: "توحيد مستوى الصوت", state: model.loudnessMatch ? "مفعّل" : nil, symbol: "speaker.badge.exclamationmark", on: model.loudnessMatch) { model.setLoudnessMatch(!model.loudnessMatch) })
+            picture.append(ToolTileItem(name: "صوت محيطي للسماعات", state: model.surround ? "مفعّل" : nil, symbol: "airpodspro", on: model.surround) { model.setSurround(!model.surround) })
             picture.append(ToolTileItem(name: "تأخير السماعات", state: String(format: "%+.2f ث", model.audioDelay), symbol: "headphones", on: model.audioDelay != 0) { panel = .audioDelay })
         }
         picture.append(ToolTileItem(name: "الأبعاد", state: model.zoomFill ? "تكبير" : "ملاءمة", symbol: "aspectratio", on: model.zoomFill) { model.toggleZoom() })
@@ -1603,7 +1658,19 @@ struct ScrubBar: View {
     let model: PlayerModel
     let accent: Color
     let onChange: () -> Void
+    @Environment(Store.self) private var store
     @State private var dragging = false
+    // «بكرة الفيلم»: where the drag began, how fine it is, and the frame under the finger.
+    @State private var startX: CGFloat = 0
+    @State private var startValue: Double = 0
+    @State private var fine: Double = 1
+    @State private var thumbs: FilmReelThumbs?
+    @State private var frame: UIImage?
+
+    private func clock(_ ms: Int64) -> String {
+        let s = Int(ms / 1000)
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
 
     var body: some View {
         GeometryReader { g in
@@ -1611,33 +1678,77 @@ struct ScrubBar: View {
             let dur = max(1, Double(model.duration))
             let f = min(1, max(0, Double(model.position) / dur))
             let b = min(1, max(0, Double(model.buffered) / dur))
+            let reel = store.feature(.filmReel)
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.22)).frame(height: dragging ? 8 : 5)
                 Capsule().fill(.white.opacity(0.35)).frame(width: w * b, height: dragging ? 8 : 5)
                 Capsule().fill(accent).frame(width: w * f, height: dragging ? 8 : 5)
+                if reel && dragging {
+                    // 10-second ticks once they are far enough apart to read.
+                    let step = w * 10_000 / dur
+                    if step >= 5 {
+                        Canvas { ctx, size in
+                            var x: CGFloat = 0
+                            var i = 0
+                            while x <= size.width {
+                                let tall = i % 6 == 0
+                                ctx.fill(Path(CGRect(x: x, y: size.height / 2 - (tall ? 7 : 4), width: 1, height: tall ? 14 : 8)), with: .color(.white.opacity(tall ? 0.7 : 0.4)))
+                                x += step; i += 1
+                            }
+                        }
+                        .frame(width: w, height: 30)
+                        .allowsHitTesting(false)
+                    }
+                }
                 Circle().fill(accent).frame(width: dragging ? 22 : 14, height: dragging ? 22 : 14)
                     .shadow(color: accent.opacity(0.6), radius: 6)
                     .offset(x: w * f - (dragging ? 11 : 7))
+                if reel && dragging {
+                    FilmReelBubble(image: frame, time: clock(model.position),
+                                   fine: fine < 1 ? (fine <= 0.1 ? "دقيق جداً" : (fine <= 0.25 ? "دقيق" : "نصف السرعة")) : nil, accent: accent)
+                        .fixedSize()
+                        .position(x: min(max(w * f, 82), w - 82), y: frame == nil ? -22 : -70)
+                }
             }
             .frame(height: 30)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
+                    if !dragging {
+                        startX = v.startLocation.x
+                        startValue = min(1, max(0, v.startLocation.x / w))
+                    }
                     dragging = true
                     model.scrubbing = true
-                    model.position = Int64(min(1, max(0, v.location.x / w)) * dur)
+                    var x = min(1, max(0, v.location.x / w))
+                    if reel {
+                        // Moving the finger away from the bar slows the scrub (as in iOS's own players).
+                        let away = abs(v.location.y - 15)
+                        fine = away > 180 ? 0.1 : (away > 120 ? 0.25 : (away > 60 ? 0.5 : 1))
+                        if fine < 1 { x = min(1, max(0, startValue + Double(v.location.x - startX) / w * fine)) }
+                        else { startX = v.location.x; startValue = x }
+                    }
+                    model.position = Int64(x * dur)
                     onChange()
+                    if reel, let t = thumbs {
+                        let at = model.position
+                        Task { if let img = await t.frame(atMs: at), model.scrubbing { frame = img } }
+                    }
                 }
-                .onEnded { v in
-                    let target = Int64(min(1, max(0, v.location.x / w)) * dur)
-                    model.seek(to: target)
+                .onEnded { _ in
+                    model.seek(to: model.position)
                     model.scrubbing = false
                     dragging = false
+                    fine = 1
+                    frame = nil
                     onChange()
                 })
             .animation(.spring(response: 0.25), value: dragging)
         }
         .frame(height: 30)
+        .onAppear {
+            if store.feature(.filmReel), thumbs == nil { thumbs = FilmReelThumbs(url: model.request.stream.url, headers: model.request.stream.headers) }
+        }
         .accessibilityElement()
         .accessibilityLabel("موضع التشغيل")
         .accessibilityAdjustableAction { dir in

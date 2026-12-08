@@ -16,8 +16,17 @@ struct StreamsView: View {
     @State private var resolving: String?
     private let debrid = Debrid.configured
     @State private var remote = MawjRemote.shared
+    /// «المصدر الذكي»: the countdown before the best source plays by itself.
+    @State private var autoPick: Int?
+    @State private var autoCancelled = false
 
     private var all: [Stream] {
+        let list = sortedAll
+        // «المصدر الذكي»: the chosen rules decide the order.
+        return store.feature(.smartSource) && StreamRules.shared.smart.enabled ? StreamRules.shared.rank(list) : list
+    }
+
+    private var sortedAll: [Stream] {
         order.flatMap { groups[$0] ?? [] }
             .filter { s in filter.map { s.addonName == $0 } ?? true }
             .sorted { a, b in
@@ -53,6 +62,18 @@ struct StreamsView: View {
                         Text("بعض المصادر تورنت وتحتاج ربط Real-Debrid أو TorBox من الإعدادات ← الخدمات.")
                             .font(MawjFont.body(12)).foregroundStyle(p.muted)
                     }
+                    if let autoPick, let first = all.first {
+                        HStack(spacing: 10) {
+                            Image(systemName: "scope").foregroundStyle(p.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("المصدر الذكي: يبدأ التشغيل خلال \(autoPick) ث").font(MawjFont.body(14).weight(.semibold)).foregroundStyle(p.ink)
+                                Text(first.releaseLine).font(MawjFont.body(11)).foregroundStyle(p.muted).lineLimit(1)
+                            }
+                            Spacer()
+                            Button("إلغاء") { autoCancelled = true; self.autoPick = nil }.frame(minHeight: 44)
+                        }
+                        .padding(12).mawjGlass(radius: 16, tint: p.accent)
+                    }
                     if order.count > 1 { addonFilter }
                     let list = all
                     if list.isEmpty && pending.isEmpty {
@@ -60,7 +81,7 @@ struct StreamsView: View {
                                    detail: failed.isEmpty ? "لم تُرجع الإضافات أي رابط مباشر لهذا العمل." : "تعذّر الوصول إلى بعض الإضافات.")
                     }
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                        Button { play(s) } label: { row(s, best: i == 0 && store.feature(.bestSource) && filter == nil) }
+                        Button { autoCancelled = true; autoPick = nil; play(s) } label: { row(s, best: i == 0 && store.feature(.bestSource) && filter == nil) }
                             .buttonStyle(PressStyle())
                             .contextMenu {
                                 if !s.isTorrent {
@@ -95,7 +116,24 @@ struct StreamsView: View {
             }
             .toolbarBackground(.hidden, for: .navigationBar)
         }
-        .task { await load() }
+        .task {
+            await load()
+            await smartPick()
+        }
+    }
+
+    /// Plays the best source after a short, cancellable wait (only when every addon has answered).
+    private func smartPick() async {
+        guard store.feature(.smartSource), StreamRules.shared.smart.enabled, !autoCancelled else { return }
+        while !pending.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+        guard all.first(where: { !$0.isTorrent || debrid }) != nil else { return }
+        for n in stride(from: 2, through: 1, by: -1) {
+            if autoCancelled { autoPick = nil; return }
+            autoPick = n
+            try? await Task.sleep(for: .seconds(1))
+        }
+        autoPick = nil
+        if !autoCancelled, let best = all.first { play(best) }
     }
 
     private var header: some View {
@@ -135,8 +173,14 @@ struct StreamsView: View {
                 if let q = s.qualityLabel { Chip(text: q, strong: !best && s.quality >= 2160) }
                 if let h = s.hdrLabel { Chip(text: h) }
                 if s.cached { Chip(text: "⚡ فوري") }
+                if StreamRules.shared.showSizeBadge, !store.feature(.compactStreamInfo), let size = s.sizeLabel { Chip(text: size) }
                 Spacer()
                 Text(s.addonName).font(MawjFont.body(11)).foregroundStyle(p.muted).lineLimit(1)
+            }
+            let badges = StreamRules.shared.badges(for: s)
+            if !badges.isEmpty {
+                ScrollView(.horizontal) { HStack(spacing: 5) { ForEach(badges, id: \.self) { BadgeChip(badge: $0) } } }
+                    .scrollIndicators(.hidden)
             }
             if store.feature(.compactStreamInfo) {
                 // «عرض مختصر لبيانات المصدر»: four lines (resolution, picture, sound, size).
@@ -179,6 +223,17 @@ struct StreamsView: View {
                     for s in found {
                         groups[s.addonName, default: []].append(s)
                         if !order.contains(s.addonName) { order.insert(s.addonName, at: 0) }
+                    }
+                }
+            }
+        }
+        // «الإضافات البرمجية»: each scraper's results arrive as their own group.
+        if store.feature(.plugins) && !Plugins.shared.scrapers.isEmpty {
+            Task {
+                await Plugins.shared.streams(meta: pick.meta, episode: pick.episode) { name, list in
+                    withAnimation(.spring(response: 0.4)) {
+                        groups[name] = list
+                        if !order.contains(name) { order.append(name) }
                     }
                 }
             }
