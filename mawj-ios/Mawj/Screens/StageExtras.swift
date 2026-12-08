@@ -236,7 +236,7 @@ struct MawjWhyCard: View {
         if let r = m.rating.flatMap(Double.init), r >= 7.5 { out.append("تقييمه \(m.rating ?? "") على IMDb، من الأعمال الأعلى تقييماً في نوعه.") }
         if let d = meta.directors.first { out.append("من إخراج \(d).") }
         if m.genres.count >= 2 { out.append("\(m.genres[0]) و\(m.genres[1]) في عمل واحد.") }
-        let minutes = meta.runtime.flatMap { $0.firstMatch(of: /\d+/).map { String($0.output) } } ?? extras?.runtime.map(String.init)
+        let minutes = meta.runtime.flatMap { r in r.range(of: "[0-9]+", options: .regularExpression).map { String(r[$0]) } } ?? extras?.runtime.map { String($0) }
         if let minutes {
             out.append(m.isSeries ? "حلقاته \(arabicDigits(minutes)) دقيقة، تناسب سهرة واحدة." : "مدته \(arabicDigits(minutes)) دقيقة، تكفيها سهرة واحدة.")
         }
