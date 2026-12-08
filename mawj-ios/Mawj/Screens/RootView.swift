@@ -8,6 +8,9 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    /// The widest iPhone (Pro Max) in points.
+    static let phoneWidth: CGFloat = 440
+
     private var padLayout: Bool {
         switch store.layout {
         case .phone: false
@@ -30,8 +33,12 @@ struct RootView: View {
                     tabs
                 }
             } else {
+                // The iPhone shape: every page keeps iPhone measures, even on a wide screen (an iPad
+                // set to «آيفون»), in a phone-wide column at the centre.
                 tabs
                     .safeAreaInset(edge: .bottom) { TabBar().padding(.bottom, 2) }
+                    .frame(maxWidth: Self.phoneWidth)
+                    .frame(maxWidth: .infinity)
             }
             if let toast = model.toast {
                 VStack {
@@ -46,11 +53,13 @@ struct RootView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.toast)
         .environment(\.mawj, palette)
+        .environment(\.horizontalSizeClass, padLayout ? .regular : .compact)
         .tint(palette.accent)
         .preferredColorScheme(palette.light ? .light : .dark)
         .sheet(item: $model.picking) { pick in
             StreamsView(pick: pick)
                 .environment(\.mawj, palette)
+                .environment(\.horizontalSizeClass, padLayout ? .regular : .compact)
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.ultraThinMaterial)
                 .presentationCornerRadius(28)
@@ -58,12 +67,14 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { account.needsProfilePick }, set: { account.needsProfilePick = $0 })) {
             ProfilePickSheet()
                 .environment(\.mawj, palette)
+                .environment(\.horizontalSizeClass, padLayout ? .regular : .compact)
                 .presentationDetents([.medium])
                 .presentationBackground(.ultraThinMaterial)
         }
         .fullScreenCover(item: $model.playing) { req in
             PlayerScreen(request: req)
                 .environment(\.mawj, palette)
+                .environment(\.horizontalSizeClass, padLayout ? .regular : .compact)
         }
     }
 
