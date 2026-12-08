@@ -1,3 +1,4 @@
+import CoreMotion
 import SwiftUI
 
 // «واجهة موج الجديدة»: the tablet app's new look (its `mawjStage` flag), drawn the same way here.
@@ -220,6 +221,8 @@ extension Tab {
         case .home: "house.fill"
         case .movies: "film.fill"
         case .series: "tv.fill"
+        case .anime: "sparkles.tv.fill"
+        case .lists: "bookmark.fill"
         case .search: "magnifyingglass"
         case .library: "books.vertical.fill"
         case .settings: "slider.horizontal.3"
@@ -264,7 +267,7 @@ struct MawjSlimRail: View {
             .buttonStyle(PressStyle())
             .accessibilityLabel("الملف الشخصي")
             .padding(.bottom, 8)
-            ForEach(Tab.allCases) { tab in item(tab) }
+            ForEach(Tab.shown(store, rail: true)) { tab in item(tab) }
             Spacer(minLength: 0)
         }
         .padding(.top, 14)
@@ -338,7 +341,7 @@ struct MawjDock: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
         HStack(spacing: 0) {
-            ForEach(Tab.allCases) { tab in
+            ForEach(Tab.shown(store)) { tab in
                 MawjDockItem(tab: tab).frame(maxWidth: .infinity)
             }
         }
@@ -427,5 +430,51 @@ private struct MawjDockItem: View {
             withAnimation(.easeOut(duration: 0.52)) { burst = 1 }
             withAnimation(.spring(response: 0.35, dampingFraction: 0.35)) { bounce = 1 }
         }
+    }
+}
+
+
+/// The device's tilt, for «خلفية الرئيسية تتحرك مع الميلان» (small, smoothed offsets).
+@MainActor
+@Observable
+final class MawjTilt {
+    static let shared = MawjTilt()
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    @ObservationIgnored private let manager = CMMotionManager()
+    @ObservationIgnored private var users = 0
+
+    func start() {
+        users += 1
+        guard users == 1, manager.isDeviceMotionAvailable else { return }
+        manager.deviceMotionUpdateInterval = 1 / 30
+        manager.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
+            guard let self, let g = m?.gravity else { return }
+            MainActor.assumeIsolated {
+                self.x = self.x * 0.85 + CGFloat(g.x) * 18 * 0.15
+                self.y = self.y * 0.85 + CGFloat(g.y + 0.6) * 12 * 0.15
+            }
+        }
+    }
+
+    func stop() {
+        users = max(0, users - 1)
+        if users == 0 { manager.stopDeviceMotionUpdates() }
+    }
+}
+
+/// «ألوان حسب الوقت»: a warm light at sunset and a calmer one at night over the background.
+struct TimeTint: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 600)) { ctx in
+            let h = Calendar.current.component(.hour, from: ctx.date)
+            let color: Color? = (17...19).contains(h) ? Color(red: 1, green: 0.55, blue: 0.25)
+                : (h >= 22 || h < 5) ? Color(red: 0.2, green: 0.3, blue: 0.7) : nil
+            if let color {
+                LinearGradient(colors: [color.opacity(0.10), .clear], startPoint: .top, endPoint: .center)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

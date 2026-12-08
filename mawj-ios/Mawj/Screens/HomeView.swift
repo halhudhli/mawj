@@ -79,7 +79,7 @@ struct HomeView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(type == nil ? "موج" : (type == "movie" ? "أفلام" : "مسلسلات"))
+            Text(type == nil ? "موج" : (type == "movie" ? "أفلام" : (type == "anime" ? "أنمي" : "مسلسلات")))
                 .font(type == nil ? MawjFont.logo(38) : MawjFont.title(32))
                 .foregroundStyle(type == nil ? p.accent : p.ink)
             Spacer()
@@ -90,7 +90,9 @@ struct HomeView: View {
 
     private func load() async {
         let all = await Addons.homeRows(store.activeAddonUrls)
-        if type == "series" {
+        if type == "anime" {
+            rows = all.filter(Self.isAnime)
+        } else if type == "series" {
             rows = all.filter { $0.type == "series" || $0.type == "anime" }
         } else {
             rows = type.map { t in all.filter { $0.type == t } } ?? all

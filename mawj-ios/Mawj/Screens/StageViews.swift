@@ -45,6 +45,7 @@ struct StageHero: View {
     @State private var width: CGFloat = 390
     @State private var trailerKey: String?
     @Environment(Store.self) private var store
+    @State private var tilt = MawjTilt.shared
 
     var body: some View {
         let layout = StageHeroLayout.of(width: width, pad: size == .regular)
@@ -52,6 +53,8 @@ struct StageHero: View {
             TabView(selection: $index) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                     RemoteImage(url: m.background ?? m.poster)
+                        .frame(width: width + 40, height: layout.height + 30)
+                        .offset(x: store.feature(.heroTilt) ? tilt.x : 0, y: store.feature(.heroTilt) ? tilt.y : 0)
                         .frame(width: width, height: layout.height)
                         .clipped()
                         .contentShape(Rectangle())
@@ -116,6 +119,8 @@ struct StageHero: View {
                 withAnimation(.easeInOut(duration: 0.6)) { index = (index + 1) % items.count }
             }
         }
+        .onAppear { if store.feature(.heroTilt) { tilt.start() } }
+        .onDisappear { if store.feature(.heroTilt) { tilt.stop() } }
         .task(id: "\(index)|\(store.feature(.heroTrailer))") {
             trailerKey = nil
             guard store.feature(.heroTrailer), items.indices.contains(index) else { return }

@@ -100,6 +100,8 @@ struct RootView: View {
         case .home: HomeView(type: nil)
         case .movies: HomeView(type: "movie")
         case .series: HomeView(type: "series")
+        case .anime: HomeView(type: "anime")
+        case .lists: ListsTabView()
         case .search: SearchView()
         case .library: LibraryView()
         case .settings: SettingsView()
@@ -119,6 +121,8 @@ struct RootView: View {
         case .profile: ProfileView()
         case .studio(let c): StudioView(company: c)
         case .person(let x): PersonView(person: x)
+        case .discovery: DiscoveryQueueView()
+        case .guess: GuessGameView()
         case .list(let id): UserListView(id: id)
         case .theme: ThemeStudioView()
         case .backup: BackupView()
@@ -141,7 +145,7 @@ struct TabBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(Tab.allCases) { tab in
+            ForEach(Tab.shown(store)) { tab in
                 let on = model.tab == tab
                 Button {
                     Haptic.tap(store)
@@ -190,7 +194,7 @@ struct TabRail: View {
         VStack(spacing: 10) {
             Text("موج").font(MawjFont.logo(30)).foregroundStyle(p.accent).padding(.top, 18).padding(.bottom, 8)
                 .accessibilityHidden(true)
-            ForEach(Tab.allCases) { tab in
+            ForEach(Tab.shown(store)) { tab in
                 let on = model.tab == tab
                 Button {
                     Haptic.tap(store)

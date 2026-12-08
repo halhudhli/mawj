@@ -87,14 +87,29 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 enum Tab: String, CaseIterable, Identifiable {
-    case home, movies, series, search, library, settings
+    case home, movies, series, anime, lists, search, library, settings
     var id: String { rawValue }
+
+    /// The tabs shown, in the tablet's order; «أنمي» follows its switch.
+    @MainActor static func shown(_ store: Store, rail: Bool = false) -> [Tab] {
+        allCases.filter { t in
+            switch t {
+            case .anime: store.feature(.animeSection)
+            case .lists: store.feature(.userLists)
+            // On the slim rail the profile picture at its top opens the settings, as on the tablet.
+            case .settings: !(rail && store.feature(.mawjStage))
+            default: true
+            }
+        }
+    }
 
     var title: String {
         switch self {
         case .home: "الرئيسية"
         case .movies: "أفلام"
         case .series: "مسلسلات"
+        case .anime: "أنمي"
+        case .lists: "قوائمي"
         case .search: "البحث"
         case .library: "المكتبة"
         case .settings: "الإعدادات"
@@ -106,6 +121,8 @@ enum Tab: String, CaseIterable, Identifiable {
         case .home: "home-write"
         case .movies: "clapperboard-clap"
         case .series: "tv-channel"
+        case .anime: "tv-channel"
+        case .lists: "book-open-turn"
         case .search: "search-scan"
         case .library: "book-open-turn"
         case .settings: "sliders-move"
@@ -117,6 +134,8 @@ enum Tab: String, CaseIterable, Identifiable {
         case .home: "house"
         case .movies: "film"
         case .series: "tv"
+        case .anime: "sparkles.tv"
+        case .lists: "bookmark"
         case .search: "magnifyingglass"
         case .library: "books.vertical"
         case .settings: "slider.horizontal.3"
@@ -145,6 +164,8 @@ enum Route: Hashable {
     case upcoming
     case notifications
     case person(TmdbPerson)
+    case discovery
+    case guess
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.

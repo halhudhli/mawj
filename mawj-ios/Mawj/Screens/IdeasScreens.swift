@@ -14,6 +14,8 @@ struct IdeasShortcuts: View {
             (.timeBudget, "كم عندي وقت؟", "clock", .timeBudget),
             (.tierList, "ترتيبي الخاص", "square.stack.3d.up", .tiers),
             (.countdown, "قريباً", "ticket", .upcoming),
+            (.discoveryQueue, "طابور الاستكشاف", "rectangle.stack", .discovery),
+            (.guessGame, "خمّن العمل", "questionmark.square.dashed", .guess),
         ]
         let items = all.filter { store.feature($0.0) }
         if !items.isEmpty {

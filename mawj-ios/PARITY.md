@@ -11,7 +11,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 
 | Tablet | Swift | Status | Note |
 |---|---|---|---|
-| Tabs: الرئيسية، أفلام، مسلسلات، أنمي، القوائم، البحث، المكتبة، البث المباشر، الإعدادات | الرئيسية، أفلام، مسلسلات، البحث، المكتبة، الإعدادات | partial | أنمي is a chip on مسلسلات; القوائم and البث المباشر tabs missing |
+| Tabs: الرئيسية، أفلام، مسلسلات، أنمي، قوائمي، البحث، المكتبة، البث المباشر؛ the profile picture opens the settings | same order; أنمي follows «قسم الأنمي»، قوائمي follows the lists switch; on the slim rail the profile picture opens the settings (batch 5) | partial | البث المباشر (IPTV) missing; on the iPhone dock الإعدادات stays a tab |
 | Slim see-through rail (tablet width) | TabRail under the new look (آيباد) | done | |
 | Floating dock (phone width) | TabBar dock (آيفون) | done | |
 | Hide navigation on scroll (setting, off by default) | — | missing | |
@@ -31,7 +31,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | «التالي» strip on home, countdown page | NextStrip, UpcomingView | done (batch 2) | world schedule (non-library shows) missing |
 | لأنه تمت مشاهدة… | BecauseRow (hidden under the new look, as on the tablet) | done | |
 | Top 10 numerals (hidden under the new look) | TopTenRow | done | |
-| Discovery queue (swipe cards) | — | missing | |
+| Discovery queue (swipe cards) | DiscoveryQueueView | done (batch 5) | |
 | Screensaver | — | missing | iOS: idle timer overlay inside the app |
 
 ## Title page
@@ -114,7 +114,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Taste bento | — | missing | |
 | Kids profile + daily limit, private mode | done | done | |
 | Watch together | — | missing | |
-| Guess game, choice wheel | wheel done | partial | |
+| Guess game, choice wheel | GuessGameView, PickWheelView | done (batch 5) | |
 | Anime season calendar (AniList) | — | missing | |
 | YouTube hall (with ad block) | — | missing | iOS: WKWebView with content rules |
 
@@ -133,7 +133,8 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 
 moonRatings, horizonLine, finishedStamp, mawjWorlds, worldVideo, themeByTime, mawjPlayerLook,
 mawjAnimatedIcons — done. moonLoader, filmGrain, sceneArt, swashTitles, journalLog, ticketCards (the «التالي» strip) — done (batch 4).
-islandsChart (needs collections), posterRotate, animatedCatalog, heroTilt, timeTint, ambient sea / UI sounds — missing.
+heroTilt (CoreMotion), timeTint — done (batch 5).
+islandsChart (needs collections), posterRotate, animatedCatalog, ambient sea / UI sounds — missing.
 
 ## n/a on iOS
 

@@ -39,6 +39,7 @@ struct MawjBackground: View {
                 .init(color: palette.background.opacity(min(1, veil + 0.25)), location: 1),
             ], startPoint: .top, endPoint: .bottom)
             if store.feature(.filmGrain) && !resting { FilmGrain() }
+            if store.feature(.timeTint) { TimeTint() }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

@@ -19,7 +19,7 @@ enum Feature: String, CaseIterable, Identifiable {
     case personalNotes, watchedOutside, heroTrailer
     case companion, trivia, soundtrack, filmingLocations, bookVsScreen, endingExplained, characterGuide, parentsGuide, describeSearch
     case whoInScene, episodeQuiz, seriesMemory, filmGrain, moonLoader, swashTitles, sceneArt
-    case streamRanking, hideCamReleases, heatmap, diary, franchises
+    case streamRanking, hideCamReleases, heatmap, diary, franchises, discoveryQueue, guessGame, heroTilt, timeTint, animeSection
 
     var id: String { rawValue }
 
@@ -109,6 +109,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .heatmap: "خريطة المشاهدة"
         case .diary: "مذكراتي"
         case .franchises: "السلاسل"
+        case .discoveryQueue: "طابور الاستكشاف"
+        case .guessGame: "لعبة «خمّن العمل»"
+        case .heroTilt: "خلفية الرئيسية تتحرك مع الميلان"
+        case .timeTint: "ألوان حسب الوقت"
+        case .animeSection: "قسم الأنمي"
         }
     }
 
@@ -198,6 +203,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .heatmap: "مربعات آخر ستة أشهر في «حسابي»، وكلما زادت المشاهدة صار المربع أغمق."
         case .diary: "كل المشاهدات بالتاريخ مع التقييم والملاحظة، بشكل دفتر ربان."
         case .franchises: "أجزاء الفيلم بترتيب المشاهدة مع علامة على ما تمت مشاهدته."
+        case .discoveryQueue: "كروت تُسحب يميناً للإعجاب ويساراً للتخطي، والمعجَب به يُحفظ في «قائمتي»."
+        case .guessGame: "تظهر لقطة مموّهة من عمل تمت مشاهدته، ويُختار اسمه من أربعة خيارات."
+        case .heroTilt: "تتحرك الصورة الكبيرة في الأعلى قليلاً مع ميلان الجهاز."
+        case .timeTint: "تدفأ الإضاءة أعلى الشاشات وقت الغروب وتهدأ ليلاً."
+        case .animeSection: "تبويب مستقل لأقسام الأنمي من الإضافات مثل Anime Kitsu."
         }
     }
 
@@ -234,6 +244,9 @@ enum Feature: String, CaseIterable, Identifiable {
         case .streamRanking, .hideCamReleases: .playback
         case .heatmap, .diary: .discover
         case .franchises: .title
+        case .discoveryQueue, .guessGame: .discover
+        case .heroTilt, .timeTint: .look
+        case .animeSection: .other
         }
     }
 }
