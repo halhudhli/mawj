@@ -252,24 +252,21 @@ struct ProfileView: View {
 
                 ProfileIdeas()
 
+                if store.feature(.privateMode) || store.feature(.kidsProfile) {
                 SectionTitle(text: "الخصوصية والعائلة")
                 VStack(spacing: 0) {
-                    Toggle(isOn: $store.privateMode) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("الوضع الخاص").font(MawjFont.body(15))
-                            Text("لا يُحفظ التقدم ولا يُرسل إلى الحساب أو Trakt.").font(MawjFont.body(12)).foregroundStyle(p.muted)
+                    if store.feature(.privateMode) {
+                        Toggle(isOn: $store.privateMode) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("الوضع الخاص").font(MawjFont.body(15))
+                                Text("لا يُحفظ التقدم ولا يُرسل إلى الحساب أو Trakt.").font(MawjFont.body(12)).foregroundStyle(p.muted)
+                            }
                         }
+                        .tint(p.accent).padding(.vertical, 10)
                     }
-                    .tint(p.accent).padding(.vertical, 10)
-                    Divider()
-                    Toggle(isOn: $store.kidsMode) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("وضع الأطفال").font(MawjFont.body(15))
-                            Text("حد يومي للمشاهدة، ويتوقف المشغّل عند انتهائه.").font(MawjFont.body(12)).foregroundStyle(p.muted)
-                        }
-                    }
-                    .tint(p.accent).padding(.vertical, 10)
-                    if store.kidsMode {
+                    if store.feature(.privateMode) && store.feature(.kidsProfile) { Divider() }
+                    if store.feature(.kidsProfile) { KidsProfileToggle() }
+                    if store.kidsMode && store.feature(.kidsProfile) && store.feature(.kidsTimeLimit) {
                         Stepper(value: $store.kidsLimit, in: 15...300, step: 15) {
                             Text("الحد اليومي: \(store.kidsLimit) دقيقة · شوهد اليوم \(store.watchedToday) د").font(MawjFont.body(13))
                         }
@@ -277,6 +274,7 @@ struct ProfileView: View {
                     }
                 }
                 .padding(.horizontal, 16).mawjGlass()
+                }
             }
             .padding(20)
         }

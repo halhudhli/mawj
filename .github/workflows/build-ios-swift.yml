@@ -89,6 +89,17 @@ jobs:
           echo "warnings: $(grep -c 'warning:' build.log || true)"
           grep -E 'warning:' build.log | grep -v '/MPVKit/' | sed 's#.*/mawj-ios/##' | sort -u | head -40 || true
           echo "bundle:"; ls "$app" | head -60; ls "$app/motion" | wc -l
+          # The widget shares a folder (app group) with the app: an ad-hoc signature carries the group
+          # entitlement into the IPA, and SideStore signs again on the device with its own team.
+          if [ -d "$app/PlugIns/MawjWidget.appex" ]; then
+            find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \; >/dev/null 2>&1 || true
+            if codesign -f -s - --entitlements MawjWidget/MawjWidget.entitlements "$app/PlugIns/MawjWidget.appex" \
+               && codesign -f -s - --entitlements Mawj/Resources/Mawj.entitlements "$app"; then
+              echo "ad-hoc signed with the app group"; codesign -d --entitlements - "$app" 2>/dev/null | grep -c group || true
+            else
+              echo "ad-hoc signing skipped"
+            fi
+          fi
           mkdir -p out/Payload
           ditto "$app" "out/Payload/$(basename "$app")"
           (cd out && zip -qry Mawj-Swift.ipa Payload)

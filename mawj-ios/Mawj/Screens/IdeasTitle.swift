@@ -234,7 +234,7 @@ struct TitleIdeas: View {
                 }
             }
             .scrollIndicators(.hidden)
-            Text("يُضغط على الصورة لحفظها أو مشاركتها.").font(MawjFont.body(11)).foregroundStyle(p.muted)
+            Text(store.feature(.saveImages) ? "ضغطة للمشاركة، وضغطة مطوّلة للحفظ في الصور." : "يُضغط على الصورة لمشاركتها.").font(MawjFont.body(11)).foregroundStyle(p.muted)
         }
     }
 
@@ -252,6 +252,17 @@ struct TitleIdeas: View {
                 .overlay { if busy == url { MawjLoader() } }
         }
         .buttonStyle(PressStyle())
+        .contextMenu {
+            if store.feature(.saveImages) {
+                Button {
+                    Task {
+                        // The full size, not the preview.
+                        if let img = await ImageLoader.load(url), await SceneTools.saveImage(img) { model.show("حُفظت الصورة في الصور.") }
+                        else { model.show("تعذّر حفظ الصورة.") }
+                    }
+                } label: { Label("حفظ في الصور", systemImage: "square.and.arrow.down") }
+            }
+        }
         .accessibilityLabel("صورة من العمل")
     }
 

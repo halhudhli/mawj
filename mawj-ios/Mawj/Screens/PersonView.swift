@@ -23,7 +23,10 @@ struct PersonView: View {
                 stage
                 if let d = detail {
                     VStack(alignment: .leading, spacing: 24) {
-                        if let bio = d.bio, !bio.isEmpty {
+                        if store.feature(.releaseReminders) { FollowPersonButton(id: d.id, name: d.name) }
+                        if let bio = d.bio, !bio.isEmpty, store.feature(.arabicTranslate), MawjTranslate.needs(bio) {
+                            ArabicText(text: bio, lines: 4)
+                        } else if let bio = d.bio, !bio.isEmpty {
                             Text(bio).font(MawjFont.body(15)).foregroundStyle(p.ink.opacity(0.85)).lineSpacing(5)
                                 .lineLimit(bioOpen ? nil : 4)
                                 .onTapGesture { withAnimation { bioOpen.toggle() } }
@@ -338,6 +341,8 @@ struct TitleNotes: View {
 /// resolves the stream and plays it in its own player; iOS uses YouTube's embedded player).
 struct StageTrailer: UIViewRepresentable {
     let key: String
+    /// «الإعلان كاملاً دون قص»: the whole picture, not cropped to fill the stage.
+    var fit = false
 
     func makeUIView(context: Context) -> WKWebView {
         let c = WKWebViewConfiguration()
@@ -353,17 +358,18 @@ struct StageTrailer: UIViewRepresentable {
     }
 
     func updateUIView(_ v: WKWebView, context: Context) {
-        if context.coordinator.key != key { load(v) }
+        if context.coordinator.key != key || context.coordinator.fit != fit { load(v) }
         context.coordinator.key = key
+        context.coordinator.fit = fit
     }
 
-    func makeCoordinator() -> Box { Box(key: key) }
-    final class Box { var key: String; init(key: String) { self.key = key } }
+    func makeCoordinator() -> Box { Box(key: key, fit: fit) }
+    final class Box { var key: String; var fit: Bool; init(key: String, fit: Bool) { self.key = key; self.fit = fit } }
 
     private func load(_ v: WKWebView) {
         let html = """
         <html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:transparent;overflow:hidden}
-        .f{position:absolute;top:50%;left:50%;width:177.78vh;height:100vh;min-width:100vw;min-height:56.25vw;transform:translate(-50%,-50%)}</style></head>
+        \(fit ? ".f{position:absolute;top:50%;left:50%;width:100vw;height:56.25vw;max-height:100vh;max-width:177.78vh;transform:translate(-50%,-50%)}" : ".f{position:absolute;top:50%;left:50%;width:177.78vh;height:100vh;min-width:100vw;min-height:56.25vw;transform:translate(-50%,-50%)}")</style></head>
         <body><iframe class="f" src="https://www.youtube-nocookie.com/embed/\(key)?autoplay=1&mute=1&controls=0&loop=1&playlist=\(key)&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3"
         frameborder="0" allow="autoplay; encrypted-media"></iframe></body></html>
         """

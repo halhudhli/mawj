@@ -17,6 +17,10 @@ struct TmdbExtras: Hashable {
     var certification: String?
     /// The film's collection (its parts), for «السلاسل».
     var collectionId: Int? = nil
+    /// A film's release date (for «نبهني لما ينزل»).
+    var releaseDate: Date? = nil
+    /// Every age rating found for the US, the UK and Saudi Arabia (for the kids profile).
+    var ratings: [String] = []
 }
 
 /// A studio (production company) or a TV network; its page lists its titles.
@@ -111,6 +115,15 @@ enum Tmdb {
                              score: Double(r.str("vote_average") ?? ""))
         }
         var cert: String?
+        let gate: Set<String> = ["US", "GB", "SA"]
+        let ratings: [String]
+        if kind == "movie" {
+            ratings = (o.obj("release_dates")?.arr("results") ?? []).filter { gate.contains($0.str("iso_3166_1") ?? "") }
+                .flatMap { $0.arr("release_dates").compactMap { $0.str("certification") } }.filter { !$0.isEmpty }
+        } else {
+            ratings = (o.obj("content_ratings")?.arr("results") ?? []).filter { gate.contains($0.str("iso_3166_1") ?? "") }
+                .compactMap { $0.str("rating") }.filter { !$0.isEmpty }
+        }
         if kind == "movie" {
             let us = o.obj("release_dates")?.arr("results").first { $0.str("iso_3166_1") == "US" }
             cert = us?.arr("release_dates").compactMap { $0.str("certification") }.first { !$0.isEmpty }
@@ -126,7 +139,9 @@ enum Tmdb {
             studios: o.arr("production_companies").prefix(4).compactMap { company($0, kind: "company") },
             networks: o.arr("networks").compactMap { company($0, kind: "network") },
             certification: cert,
-            collectionId: o.obj("belongs_to_collection")?.int("id"))
+            collectionId: o.obj("belongs_to_collection")?.int("id"),
+            releaseDate: kind == "movie" ? airDate(o.str("release_date")) : nil,
+            ratings: ratings)
     }
 
     /// «السلاسل»: a collection's parts in release order.
@@ -449,5 +464,49 @@ extension Tmdb {
         let ar = list.filter { $0.str("iso_639_1") == "ar" }
         let rest = list.filter { $0.str("iso_639_1") != "ar" }
         return (ar + rest).prefix(4).compactMap { image($0.str("file_path")) }
+    }
+}
+
+
+// MARK: - Series status and followed people (batch 12)
+
+struct TmdbShowStatus {
+    let status: String
+    let finale: TmdbNextEpisode?
+}
+
+struct TmdbUpcomingWork: Hashable {
+    let key: String
+    let name: String
+    let date: Date?
+}
+
+extension Tmdb {
+    /// A series' status («Returning Series», «Ended», «Canceled»…) and its next episode when it is the finale.
+    static func showStatus(imdb: String) async -> TmdbShowStatus? {
+        guard let f = await find(imdb: imdb), f.1 == "tv", let o = await get("/tv/\(f.0)", ttl: 6 * 3600) else { return nil }
+        var finale: TmdbNextEpisode?
+        if let n = o.obj("next_episode_to_air"), (n.str("episode_type") ?? "") == "finale", let date = airDate(n.str("air_date")) {
+            finale = TmdbNextEpisode(season: n.int("season_number") ?? 0, number: n.int("episode_number") ?? 0, name: n.str("name") ?? "", airDate: date)
+        }
+        return TmdbShowStatus(status: o.str("status") ?? "", finale: finale)
+    }
+
+    /// A person's titles that are not out yet (or came out in the last month), newest first.
+    static func upcomingWorks(person id: Int) async -> [TmdbUpcomingWork] {
+        guard available, let o = await get("/person/\(id)/combined_credits", ttl: 12 * 3600) else { return [] }
+        let rows = o.arr("cast") + o.arr("crew").filter { ($0.str("job") ?? "") == "Director" }
+        let edge = Date().addingTimeInterval(-30 * 86400)
+        var seen = Set<String>()
+        var out: [TmdbUpcomingWork] = []
+        for r in rows {
+            guard let kind = r.str("media_type"), let rid = r.int("id") else { continue }
+            let date = airDate(r.str("release_date") ?? r.str("first_air_date"))
+            if let date, date < edge { continue }
+            let key = "\(kind):\(rid)"
+            guard seen.insert(key).inserted else { continue }
+            out.append(TmdbUpcomingWork(key: key, name: r.str("title") ?? r.str("name") ?? "", date: date))
+        }
+        return out
     }
 }

@@ -107,13 +107,16 @@ enum MawjAlerts {
 
     static func anyOn(_ store: Store) -> Bool {
         store.feature(.newEpisodeAlerts) || store.feature(.eveningPick) || store.feature(.memories)
+            || store.feature(.seriesStatus) || (store.feature(.releaseReminders) && !store.followedPeople.isEmpty)
     }
 
     /// Rebuilds the scheduled notifications (called at launch, on return and in the background refresh).
     static func refresh(_ store: Store) async {
+        await WidgetBridge.refresh(store)
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("mawj.") })
+        // «نبهني لما ينزل» (mawj.release.) is asked for by hand, so it stays.
+        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("mawj.") && !$0.hasPrefix("mawj.release.") })
         guard anyOn(store) else { return }
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
@@ -152,7 +155,72 @@ enum MawjAlerts {
                          body: "نزلت الحلقة \(next.number) من الموسم \(next.season)\(next.name.isEmpty ? "" : ": \(next.name)").", at: when)
             }
         }
+        await news(store, now: now)
     }
+
+    /// «حالة المسلسلات» and the followed people: compared with what was seen last time; news goes out at once.
+    private static func news(_ store: Store, now: Date) async {
+        let d = UserDefaults.standard
+        if store.feature(.seriesStatus) {
+            var known = (d.dictionary(forKey: "seriesStatus") as? [String: String]) ?? [:]
+            for m in store.library.filter(\.isSeries).prefix(20) {
+                guard let st = await Tmdb.showStatus(imdb: m.id) else { continue }
+                let before = known[m.id]
+                known[m.id] = st.status
+                if let before, before != st.status {
+                    let line: String? = switch st.status {
+                    case "Canceled": "أُعلن إلغاء المسلسل."
+                    case "Ended": "انتهى المسلسل رسمياً."
+                    case "Returning Series": "جُدِّد المسلسل لموسم جديد."
+                    case "In Production": "المسلسل قيد التصوير الآن."
+                    default: nil
+                    }
+                    if let line { schedule("mawj.status.\(m.id).\(st.status)", title: m.name, body: line, at: now.addingTimeInterval(5)) }
+                }
+                if let f = st.finale, f.airDate.timeIntervalSince(now) < 8 * 86400 {
+                    let when = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: f.airDate.addingTimeInterval(-86400)) ?? f.airDate
+                    if when > now {
+                        schedule("mawj.finale.\(m.id).\(f.season)", title: m.name, body: "الحلقة الأخيرة من الموسم \(f.season) تُعرض غداً.", at: when)
+                    }
+                }
+            }
+            d.set(known, forKey: "seriesStatus")
+        }
+        if store.feature(.releaseReminders) && !store.followedPeople.isEmpty {
+            var seen = (d.dictionary(forKey: "followedSeen") as? [String: [String]]) ?? [:]
+            var delay: TimeInterval = 5
+            for (pid, name) in store.followedPeople.prefix(15) {
+                guard let id = Int(pid) else { continue }
+                let works = await Tmdb.upcomingWorks(person: id)
+                guard !works.isEmpty else { continue }
+                if let before = seen[pid] {
+                    for w in works.filter({ !before.contains($0.key) }).prefix(3) {
+                        schedule("mawj.person.\(pid).\(w.key)", title: "عمل جديد لـ \(name)", body: w.name, at: now.addingTimeInterval(delay))
+                        delay += 2
+                    }
+                }
+                seen[pid] = Array(Set((seen[pid] ?? []) + works.map(\.key)).prefix(300))
+            }
+            d.set(seen, forKey: "followedSeen")
+        }
+    }
+
+    /// «نبهني لما ينزل»: a film's release day at 10:00.
+    static func remindRelease(_ m: MetaPreview, on date: Date) async -> Bool {
+        guard await requestAuth() else { return false }
+        let when = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: date) ?? date
+        guard when > Date() else { return false }
+        schedule("mawj.release.\(m.id)", title: m.name, body: "نزل اليوم. بانتظار المشاهدة.", at: when)
+        UserDefaults.standard.set(true, forKey: "release:\(m.id)")
+        return true
+    }
+
+    static func cancelRelease(_ m: MetaPreview) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["mawj.release.\(m.id)"])
+        UserDefaults.standard.removeObject(forKey: "release:\(m.id)")
+    }
+
+    static func releaseSet(_ m: MetaPreview) -> Bool { UserDefaults.standard.bool(forKey: "release:\(m.id)") }
 
     /// «نبهني لما ينزل»: one alert for one episode.
     static func remind(_ m: MetaPreview, _ next: TmdbNextEpisode) async -> Bool {
@@ -169,7 +237,11 @@ enum MawjAlerts {
         c.body = body
         c.sound = .default
         let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-        let req = UNNotificationRequest(identifier: id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false))
+        let soon = date.timeIntervalSinceNow
+        let trigger: UNNotificationTrigger = soon < 120
+            ? UNTimeIntervalNotificationTrigger(timeInterval: max(1, soon), repeats: false)
+            : UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        let req = UNNotificationRequest(identifier: id, content: c, trigger: trigger)
         UNUserNotificationCenter.current().add(req)
     }
 }

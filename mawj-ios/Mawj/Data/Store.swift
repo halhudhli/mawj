@@ -32,6 +32,8 @@ enum Feature: String, CaseIterable, Identifiable {
     case shareScene, quotes, gifClip, sceneWallpaper, uiSounds, ambientSea, posterRotate, animatedCatalog, screensaver, ambientGlow
     // Tablet parity, batch 11
     case picturePack, soundPack, youtube, youtubeAdBlock, companyHall
+    // Tablet parity, batch 12
+    case widgetNext, seriesStatus, releaseReminders, saveImages, trailerFit, arabicTranslate, kidsProfile, kidsTimeLimit, privateMode, secondScreen
 
     var id: String { rawValue }
 
@@ -161,6 +163,16 @@ enum Feature: String, CaseIterable, Identifiable {
         case .youtube: "يوتيوب"
         case .youtubeAdBlock: "حجب إعلانات يوتيوب"
         case .companyHall: "قاعة العرض لصفحة الشركة"
+        case .widgetNext: "أداة الحلقة القادمة"
+        case .seriesStatus: "حالة المسلسلات"
+        case .releaseReminders: "«نبهني لما ينزل» والممثلون المتابَعون"
+        case .saveImages: "حفظ صور العمل"
+        case .trailerFit: "الإعلان كاملاً دون قص"
+        case .arabicTranslate: "القصة والسيرة بالعربية"
+        case .kidsProfile: "ملف الأطفال"
+        case .kidsTimeLimit: "حد المشاهدة اليومي للأطفال"
+        case .privateMode: "الوضع الخاص"
+        case .secondScreen: "الشاشة الثانية"
         }
     }
 
@@ -290,6 +302,16 @@ enum Feature: String, CaseIterable, Identifiable {
         case .youtube: "قاعة في «حسابي» تفتح يوتيوب داخل التطبيق."
         case .youtubeAdBlock: "في صفحة يوتيوب داخل موج: تُحجب طلبات الإعلانات وتُخفى بطاقاتها."
         case .companyHall: "صفحة شركة الإنتاج كقاعة سينما: شاشة وستائر وشريط فيلم للعصور والأعمال الأيقونية."
+        case .widgetNext: "أداة على الشاشة الرئيسية تعرض أقرب حلقة قادمة من مسلسلات القائمة."
+        case .seriesStatus: "تنبيه حين يُجدَّد مسلسل في القائمة أو يُلغى أو ينتهي، وقبل حلقته الأخيرة."
+        case .releaseReminders: "تنبيه يوم نزول فيلم لم يُعرض بعد، وعند إعلان عمل جديد لممثل متابَع."
+        case .saveImages: "في «الوسائط» بصفحة العمل: ضغطة مطوّلة على الصورة تحفظها في الصور."
+        case .trailerFit: "يُعرض إعلان الواجهة كاملاً بدل قصه ليملأ المسرح."
+        case .arabicTranslate: "القصة والسيرة غير العربية تُترجم إلى العربية (عبر Gemini)، مع زر للنص الأصلي."
+        case .kidsProfile: "وضع الأطفال برمز سري: الأعمال غير المناسبة لعمرهم تُغطّى حتى يُدخل الرمز."
+        case .kidsTimeLimit: "في وضع الأطفال يتوقف المشغّل عند انتهاء الحد اليومي."
+        case .privateMode: "يُظهر خيار «الوضع الخاص» في «حسابي»: لا يُحفظ شيء ولا يُرسل أثناء تشغيله."
+        case .secondScreen: "قاعة تعرض ما يُشاهَد على الشاشة المرتبطة: الصورة والحلقة وأبطالها ومعلومات من خلف الكواليس."
         }
     }
 
@@ -341,6 +363,11 @@ enum Feature: String, CaseIterable, Identifiable {
         case .picturePack, .soundPack: .playback
         case .youtube, .youtubeAdBlock: .discover
         case .companyHall: .title
+        case .widgetNext, .seriesStatus, .releaseReminders: .alerts
+        case .saveImages, .arabicTranslate: .title
+        case .trailerFit: .look
+        case .kidsProfile, .kidsTimeLimit, .privateMode: .other
+        case .secondScreen: .discover
         }
     }
 }
@@ -387,6 +414,12 @@ final class Store {
     var privateMode: Bool = UserDefaults.standard.bool(forKey: "privateMode") { didSet { d.set(privateMode, forKey: "privateMode") } }
     /// «وضع الأطفال» with a daily limit in minutes.
     var kidsMode: Bool = UserDefaults.standard.bool(forKey: "kidsMode") { didSet { d.set(kidsMode, forKey: "kidsMode") } }
+    /// The kids profile's code (four digits); turning the mode off asks for it.
+    var kidsPin: String = UserDefaults.standard.string(forKey: "kidsPin") ?? "" { didSet { d.set(kidsPin, forKey: "kidsPin") } }
+    /// Titles opened with the code while the kids profile is on (until the app closes).
+    @ObservationIgnored var kidsUnlocked: Set<String> = []
+    /// «الممثلون المتابَعون»: TMDB person ids with their names.
+    var followedPeople: [String: String] = (UserDefaults.standard.dictionary(forKey: "followedPeople") as? [String: String]) ?? [:] { didSet { d.set(followedPeople, forKey: "followedPeople") } }
     var kidsLimit: Int = (UserDefaults.standard.object(forKey: "kidsLimit") as? Int) ?? 90 { didSet { d.set(kidsLimit, forKey: "kidsLimit") } }
     /// «استوديو الألوان»: an accent (0xRRGGBB) that replaces the world's; 0 keeps the world's own.
     var customAccent: Int = UserDefaults.standard.integer(forKey: "customAccent") { didSet { d.set(customAccent, forKey: "customAccent") } }
@@ -435,7 +468,7 @@ final class Store {
         if minutes != watchedToday { watchedToday = minutes }
     }
 
-    var kidsTimeUp: Bool { kidsMode && watchedToday >= kidsLimit }
+    var kidsTimeUp: Bool { kidsMode && feature(.kidsProfile) && feature(.kidsTimeLimit) && watchedToday >= kidsLimit }
 
     init() {
         addonUrls = (d.stringArray(forKey: "addons")).flatMap { $0.isEmpty ? nil : $0 } ?? Store.defaultAddons
@@ -517,7 +550,7 @@ final class Store {
                              "watchLog", "ratings", "tiers", "tierItems", "monthGoal", "eveningHour", "notes",
                              "collections", "nav.movies", "nav.series", "nav.lists", "nav.hideOnScroll", "nav.badges", "live.nav",
                              "live.playlists", "live.favorites", "live.epg", "settings.playback", "settings.home", "settings.posters",
-                             "settings.splash", "settings.font", "servers.media"] + AppSettings.backupKeys
+                             "settings.splash", "settings.font", "servers.media", "followedPeople"] + AppSettings.backupKeys
 
     /// Re-reads everything after a backup is restored.
     func reloadFromDefaults() {
@@ -586,6 +619,8 @@ final class Store {
 
     func setFeature(_ f: Feature, _ on: Bool) {
         features[f.rawValue] = on
+        if !on && f == .privateMode { privateMode = false }
+        if !on && f == .kidsProfile { kidsMode = false }
         d.set(features, forKey: "features")
     }
 

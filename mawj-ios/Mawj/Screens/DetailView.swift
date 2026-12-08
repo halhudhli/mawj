@@ -13,6 +13,8 @@ struct DetailView: View {
     @State private var season = 1
     @State private var expanded = false
     @State private var extras: TmdbExtras?
+    /// The kids gate stops waiting for the rating once the page has loaded (no rating = not for kids).
+    @State private var kidsChecked = false
     @State private var opening: Int?
     @State private var creatingList = false
     @State private var newListName = ""
@@ -28,10 +30,17 @@ struct DetailView: View {
                     if store.feature(.mawjStage) { stageMeta }
                     actions
                     if let d = m.description {
-                        Text(d).font(MawjFont.body(15)).foregroundStyle(p.ink.opacity(0.9))
-                            .lineLimit(expanded ? nil : 4)
-                            .lineSpacing(4)
-                            .onTapGesture { withAnimation(.easeInOut) { expanded.toggle() } }
+                        if store.feature(.arabicTranslate) && MawjTranslate.needs(d) {
+                            ArabicText(text: d)
+                        } else {
+                            Text(d).font(MawjFont.body(15)).foregroundStyle(p.ink.opacity(0.9))
+                                .lineLimit(expanded ? nil : 4)
+                                .lineSpacing(4)
+                                .onTapGesture { withAnimation(.easeInOut) { expanded.toggle() } }
+                        }
+                    }
+                    if store.feature(.releaseReminders), !m.isSeries, let date = extras?.releaseDate, date > Date() {
+                        ReleaseReminderButton(meta: m, date: date)
                     }
                     if store.feature(.mawjStage), let meta {
                         // The tablet's title page: «خط الحلقات» and «لماذا قد يعجب».
@@ -64,6 +73,7 @@ struct DetailView: View {
         }
         .ignoresSafeArea(edges: .top)
         .scrollIndicators(.hidden)
+        .overlay { KidsGate(metaId: m.id, ratings: extras?.ratings ?? (kidsChecked ? [] : nil)) }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
@@ -92,7 +102,7 @@ struct DetailView: View {
             Button("إلغاء", role: .cancel) { newListName = "" }
         }
         .task { await load() }
-        .task(id: preview.id) { extras = await Tmdb.extras(imdb: preview.id, type: preview.type) }
+        .task(id: preview.id) { kidsChecked = false; extras = await Tmdb.extras(imdb: preview.id, type: preview.type); kidsChecked = true }
     }
 
     @State private var stageWidth: CGFloat = 390

@@ -134,7 +134,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Playback, streams, continue watching, homescreen, meta screen settings | التشغيل (incl. external player: VLC, Infuse, Outplayer, nPlayer), متابعة المشاهدة (wide / poster), الرئيسية (hero on/off and style, rows hide / rename / reorder) (batch 8) | partial (meta-screen section toggles, stream badge packs missing) |
 | Notifications | التنبيهات | done (local notifications بدل Android channels) |
 | Downloads, debug logs / crash reader | done | done |
-| ميزات موج (all 147 switches) | 58 switches | partial |
+| ميزات موج (all 147 switches) | see «Switches» below | partial |
 
 ## Look touches
 
@@ -148,3 +148,21 @@ islandsChart — done (batch 6). posterRotate, animatedCatalog (glint over compa
 - TV-only switches (tvLite, tvRemote, tvPlayerKeys, tvPrefetch, tvStagedDetails, tvFastStart, tvSea, googleTvRow): this app is not the TV app.
 - safeHwdec: a Qualcomm Android fence leak; iOS decodes through VideoToolbox.
 - youtubeAdFreeApp: depends on an Android package.
+
+## Switches (tablet → Swift)
+
+Same feature under another Swift name: playerAbLoop → abLoop, playerScreenshot → screenshot, audioFx → nightAudio,
+videoColors → pictureColors, calendarAdd → calendar, choiceWheel → pickWheel, timeLeft → finishPlan, watchMemories → memories,
+mediaHub → mediaGallery, companiesRedesign → studioPages + companyHall, finishedStamp → completedStamp, mawjUiSounds → uiSounds,
+mawjAmbientSea → ambientSea, mawjAnimatedIcons → animatedIcons, mawjPlayerLook / luxoDesign / luxoDock / horizonLine → mawjStage,
+moonRatings, journalLog, ticketCards → parts of mawjStage, smartSource → bestSource (partial), wrapped → yearInMawj, achievements → badges,
+profileHub / passTilt → «حسابي» halls (card and cover: not yet), glowLevel → ambientGlow.
+
+Batch 12 (new): widgetNext (WidgetKit extension «الحلقة القادمة», small / medium / large, shared app-group file; the CI signs the
+IPA ad-hoc with the group entitlement and SideStore re-signs; the group is looked up by the app's own bundle id first because
+SideStore adds its team id), seriesStatus (renewed / cancelled / ended / in production at once, and the day before a finale),
+releaseReminders («نبهني لما ينزل» on unreleased films, «متابعة» on the person page with new-work alerts), saveImages (long press
+in «الوسائط»), trailerFit (the whole trailer, letterboxed, instead of cropped), arabicTranslate (story and biography through Gemini,
+cached on the device, «النص الأصلي» button; people's names stay as TMDB gives them), kidsProfile (code to turn it on/off, titles
+not rated G / PG / TV-Y / TV-G / TV-PG / U … in US, GB or SA are covered until the code is entered), kidsTimeLimit, privateMode
+(shows the option), secondScreen (what the linked screen plays: picture, episode, cast, behind-the-scenes facts).

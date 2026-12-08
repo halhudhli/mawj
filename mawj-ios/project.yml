@@ -36,6 +36,8 @@ targets:
       - path: Mawj
         excludes:
           - "Resources/Info.plist"
+          - "Resources/Mawj.entitlements"
+      - path: Shared
       # The same animated icons, world video and still as the Android apps (one copy in the repo).
       - path: ../composeApp/src/commonMain/composeResources/files/motion
         type: folder
@@ -62,11 +64,39 @@ targets:
     dependencies:
       - package: MPVKit
         product: MPVKit
+      # «أداة الحلقة القادمة» on the home screen.
+      - target: MawjWidget
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mawj.swift
         PRODUCT_NAME: Mawj
         INFOPLIST_FILE: Mawj/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Mawj/Resources/Mawj.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+
+  MawjWidget:
+    type: app-extension
+    platform: iOS
+    configFiles:
+      Debug: Config/Mawj.xcconfig
+      Release: Config/Mawj.xcconfig
+    sources:
+      - path: MawjWidget
+        excludes:
+          - "Info.plist"
+          - "MawjWidget.entitlements"
+      - path: Shared
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mawj.swift.widget
+        PRODUCT_NAME: MawjWidget
+        INFOPLIST_FILE: MawjWidget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: MawjWidget/MawjWidget.entitlements
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES

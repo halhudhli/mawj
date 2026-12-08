@@ -214,6 +214,7 @@ struct RootView: View {
         case .animeSeason: AnimeSeasonView()
         case .watchTogether: WatchTogetherView()
         case .youtube: YouTubeHallView()
+        case .secondScreen: SecondScreenView()
         }
     }
 }

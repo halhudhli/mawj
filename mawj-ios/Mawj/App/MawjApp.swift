@@ -187,6 +187,7 @@ enum Route: Hashable {
     case animeSeason
     case watchTogether
     case youtube
+    case secondScreen
 }
 
 /// App-wide navigation state: the tab, each tab's path, and the player.
@@ -212,6 +213,10 @@ final class AppModel {
         paths[tab, default: []].append(route)
     }
 
+    func pop() {
+        if paths[tab]?.isEmpty == false { paths[tab]?.removeLast() }
+    }
+
     /// The page on top of the open tab, if any.
     var topRoute: Route? { paths[tab]?.last }
 
@@ -227,6 +232,15 @@ final class AppModel {
     func open(_ url: URL, store: Store) {
         if url.scheme == "stremio" {
             if store.addAddon(url.absoluteString) { show("أُضيفت الإضافة.") }
+            return
+        }
+        if url.host == "title", let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            // From the home-screen widget: the title's page.
+            let q = { (n: String) in comps.queryItems?.first { $0.name == n }?.value }
+            if let id = q("id"), !id.isEmpty {
+                tab = .home
+                push(.detail(MetaPreview(id: id, type: q("type") ?? "series", name: q("name") ?? "", poster: q("poster"))))
+            }
             return
         }
         if url.host == "addon", let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),

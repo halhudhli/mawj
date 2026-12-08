@@ -80,7 +80,7 @@ struct StageHero: View {
 
             if let key = trailerKey, store.feature(.heroTrailer) {
                 // «إعلان الواجهة»: muted, behind the fades, after a short wait on the same title.
-                StageTrailer(key: key)
+                StageTrailer(key: key, fit: store.feature(.trailerFit))
                     .frame(width: width, height: layout.height)
                     .clipped()
                     .allowsHitTesting(false)
