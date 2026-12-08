@@ -9,6 +9,7 @@ struct CompanionCard: View {
     @State private var question = ""
     @State private var answer: CompanionAnswer?
     @State private var confirmEnding = false
+    @State private var speech = MawjSpeech.shared
 
     private struct Preset: Identifiable {
         let feature: Feature
@@ -45,6 +46,17 @@ struct CompanionCard: View {
                             .overlay(Capsule().stroke(p.accent.opacity(0.18), lineWidth: 1))
                             .submitLabel(.send)
                             .onSubmit(sendQuestion)
+                        if store.feature(.companionVoice) {
+                            // «التحدث مع الرفيق»: the question by voice.
+                            Button { Task { await listen() } } label: {
+                                Image(systemName: speech.listening ? "waveform" : "mic.fill").font(.body.weight(.bold))
+                                    .foregroundStyle(speech.listening ? p.onAccent : p.accent)
+                                    .frame(width: 44, height: 44)
+                                    .background(speech.listening ? AnyShapeStyle(p.accent) : AnyShapeStyle(Color(hex: 0x0D1620)), in: Circle())
+                                    .symbolEffect(.variableColor.iterative, isActive: speech.listening)
+                            }
+                            .accessibilityLabel(speech.listening ? "إيقاف الاستماع" : "سؤال بالصوت")
+                        }
                         Button(action: sendQuestion) {
                             Image(systemName: "arrow.up").font(.body.weight(.bold)).foregroundStyle(p.onAccent)
                                 .frame(width: 44, height: 44).background(p.accent, in: Circle())
@@ -75,7 +87,7 @@ struct CompanionCard: View {
                 Button("إلغاء", role: .cancel) {}
             }
             .sheet(item: $answer) { a in
-                CompanionAnswerSheet(answer: a).environment(\.mawj, p)
+                CompanionAnswerSheet(answer: a, voice: store.feature(.companionVoice)).environment(\.mawj, p)
                     .presentationDetents([.medium, .large])
                     .presentationBackground(Color(hex: 0x0B1520))
             }
@@ -90,6 +102,14 @@ struct CompanionCard: View {
     private var watchedUpTo: String? {
         guard meta.isSeries, let p = store.progress.first(where: { $0.meta.id == meta.id }), p.season > 0 else { return nil }
         return "الموسم \(p.season) الحلقة \(p.episode)"
+    }
+
+    private func listen() async {
+        if speech.listening { speech.stop(); return }
+        if let problem = await speech.start(done: { t in
+            question = t
+            if !t.trimmingCharacters(in: .whitespaces).isEmpty { sendQuestion() }
+        }) { question = problem }
     }
 
     private func sendQuestion() {
@@ -127,6 +147,7 @@ struct CompanionAnswer: Identifiable {
 
 struct CompanionAnswerSheet: View {
     let answer: CompanionAnswer
+    var voice: Bool = false
     @Environment(\.mawj) private var p
     @State private var text: String?
     @State private var failure: String?
@@ -137,6 +158,13 @@ struct CompanionAnswerSheet: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles").foregroundStyle(p.accent)
                     Text(answer.title).font(MawjFont.title(22)).foregroundStyle(.white)
+                    Spacer()
+                    if voice, let text {
+                        Button { MawjVoice.speak(text) } label: {
+                            Image(systemName: "speaker.wave.2.fill").foregroundStyle(p.accent).frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("قراءة الإجابة")
+                    }
                 }
                 .padding(.top, 22)
                 if let text {
@@ -156,6 +184,7 @@ struct CompanionAnswerSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task { await load() }
+        .onDisappear { MawjVoice.stop() }
     }
 
     private func load() async {

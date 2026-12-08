@@ -22,6 +22,8 @@ enum Feature: String, CaseIterable, Identifiable {
     case streamRanking, hideCamReleases, heatmap, diary, franchises, discoveryQueue, guessGame, heroTilt, timeTint, animeSection
     // Tablet parity, batch 6
     case islandsChart
+    // Tablet parity, batch 7
+    case companionVoice, imageSearch, quoteFinder, subtitleTranslate, previouslyOn, fillerGuide, fillerSkip
 
     var id: String { rawValue }
 
@@ -117,6 +119,13 @@ enum Feature: String, CaseIterable, Identifiable {
         case .timeTint: "ألوان حسب الوقت"
         case .animeSection: "قسم الأنمي"
         case .islandsChart: "الجزر خريطة بحرية"
+        case .companionVoice: "التحدث مع الرفيق"
+        case .imageSearch: "البحث بصورة"
+        case .quoteFinder: "أين قيلت هذه العبارة؟"
+        case .subtitleTranslate: "ترجمة الترجمة للعربي"
+        case .previouslyOn: "سابقًا في…"
+        case .fillerGuide: "دليل الحلقات الحشو"
+        case .fillerSkip: "تخطّي الحشو تلقائياً"
         }
     }
 
@@ -212,6 +221,13 @@ enum Feature: String, CaseIterable, Identifiable {
         case .timeTint: "تدفأ الإضاءة أعلى الشاشات وقت الغروب وتهدأ ليلاً."
         case .animeSection: "تبويب مستقل لأقسام الأنمي من الإضافات مثل Anime Kitsu."
         case .islandsChart: "بطاقات «الجزر» على شكل جزر، مع طرق بحرية ووردة بوصلة."
+        case .companionVoice: "سؤال الرفيق بالصوت، وتُقرأ الإجابة بصوت مسموع."
+        case .imageSearch: "تُختار صورة أو لقطة شاشة، فيتعرّف رفيق موج على العمل ويعرضه."
+        case .quoteFinder: "تُكتب عبارة من عمل، فيُحدَّد الموسم والحلقة والدقيقة التي قيلت فيها تقريباً."
+        case .subtitleTranslate: "زر في أدوات المشغّل يترجم الترجمة الإنجليزية (أو غيرها) للعربية بنفس التوقيت، وتُحفظ للمرة القادمة."
+        case .previouslyOn: "عند العودة إلى مسلسل بعد انقطاع، يُعرض قبل الحلقة ملخص قصير للحلقة السابقة دون كشف للأحداث."
+        case .fillerGuide: "في الأنمي الطويل تظهر شارة «حشو» أو «مختلط» بجانب رقم الحلقة."
+        case .fillerSkip: "عند الانتقال إلى الحلقة التالية تُتخطّى حلقات الحشو وتُشغَّل أول حلقة من القصة الأصلية."
         }
     }
 
@@ -252,6 +268,9 @@ enum Feature: String, CaseIterable, Identifiable {
         case .heroTilt, .timeTint: .look
         case .animeSection: .other
         case .islandsChart: .look
+        case .companionVoice, .previouslyOn: .title
+        case .imageSearch, .quoteFinder: .discover
+        case .subtitleTranslate, .fillerGuide, .fillerSkip: .playback
         }
     }
 }

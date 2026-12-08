@@ -405,3 +405,13 @@ extension Tmdb {
         return o.arr("genres").compactMap { g in g.int("id").map { ($0, g.str("name") ?? "") } }
     }
 }
+
+extension Tmdb {
+    /// A series' English name (for sites that list it by that name).
+    static func englishName(imdb: String) async -> String? {
+        guard let found = await find(imdb: imdb) else { return nil }
+        guard let o = await get("/\(found.1)/\(found.0)/translations", ttl: 86400) else { return nil }
+        let en = o.arr("translations").first { $0.str("iso_639_1") == "en" }?.obj("data")
+        return en?.str("name") ?? en?.str("title")
+    }
+}

@@ -40,6 +40,10 @@ final class PlayerModel: PlayerSystemControlHandler {
     var colors: [String: Int] = ["brightness": 0, "contrast": 0, "saturation": 0, "gamma": 0]
     var bookmarks: [Bookmark] = []
     var askRating = false
+    /// «سابقًا في…»: playback waits while the recap card is open.
+    var holdForRecap = false
+    /// «ترجمة الترجمة للعربي»: progress while translating (nil when idle).
+    var translating: Double? = nil
     @ObservationIgnored private var bookmarksFor = ""
     @ObservationIgnored private var loadingSince = Date()
     @ObservationIgnored private var scrobbling = false
@@ -122,6 +126,7 @@ final class PlayerModel: PlayerSystemControlHandler {
         vc.refreshPlaybackState()
         loading = vc.isPlayerLoading
         playing = vc.isPlayerPlaying
+        if holdForRecap && playing { vc.pausePlayback(); playing = false }
         if !scrubbing { position = vc.positionMs }
         duration = vc.durationMs
         buffered = vc.bufferedMs
@@ -267,6 +272,22 @@ final class PlayerModel: PlayerSystemControlHandler {
             Task { await playNext() }
         } else {
             seek(to: Int64(s.end * 1000))
+        }
+    }
+
+    /// Translates the English (or other) addon subtitle to Arabic and shows it. Returns a message.
+    func translateSubtitle() async -> String {
+        guard translating == nil else { return "الترجمة جارية." }
+        guard let src = SubTranslate.source(addonSubtitles) else { return "لا توجد ترجمة غير عربية لترجمتها." }
+        translating = 0
+        defer { translating = nil }
+        switch await SubTranslate.translate(src, title: request.meta.name, progress: { [weak self] f in self?.translating = f }) {
+        case .success(let file):
+            autoSubPicked = true
+            vc.addSubtitleUrl(file.path)
+            return "أُضيفت الترجمة العربية."
+        case .failure(let m):
+            return m
         }
     }
 
@@ -446,7 +467,9 @@ final class PlayerModel: PlayerSystemControlHandler {
         guard let pick else { loading = false; return }
         let meta = await Addons.meta(type: request.meta.type, id: request.meta.id, urls: store.activeAddonUrls)
         var after: Episode? = nil
-        if let vids = meta?.videos, let i = vids.firstIndex(where: { $0.id == next.id }), i + 1 < vids.count { after = vids[i + 1] }
+        if let vids = meta?.videos, let i = vids.firstIndex(where: { $0.id == next.id }) {
+            after = Filler.shared.next(after: i, in: vids, skip: store.feature(.fillerGuide) && store.feature(.fillerSkip))
+        }
         store.rememberSource(request.meta.id, pick)
         request = PlayRequest(meta: request.meta, videoId: next.id, episode: next, stream: pick, startMs: store.position(for: next.id), next: after)
         position = 0
@@ -484,6 +507,8 @@ struct PlayerScreen: View {
     @State private var shot: SharedImage?
     @State private var companion: CompanionAnswer?
     @State private var myRating = 0
+    @State private var recap: String?
+    @State private var recapShown = false
     @Environment(AppModel.self) private var app
 
     enum Panel: String, Identifiable {
@@ -534,6 +559,7 @@ struct PlayerScreen: View {
                 }
                 .padding(28).mawjGlass(radius: 28)
             }
+            if recapShown { recapCard }
             if let n = model.nextCountdown { nextCard(n) }
             if model.sleepStop { sleepCard }
             if model.askRating && model.nextCountdown == nil { ratingCard }
@@ -564,6 +590,7 @@ struct PlayerScreen: View {
             AppDelegate.lock(.landscape)
             model.start(store: store, account: account)
             scheduleHide()
+            startRecapIfNeeded()
         }
         .onDisappear {
             model.stop()
@@ -857,6 +884,52 @@ struct PlayerScreen: View {
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 1))
     }
 
+    /// «سابقًا في…»: back to a series after a break (a week or more), a short recap of the episode
+    /// before this one, without spoilers past it.
+    private func startRecapIfNeeded() {
+        guard store.feature(.previouslyOn), Gemini.available, let ep = request.episode, ep.season > 0, ep.number > 1 || ep.season > 1 else { return }
+        guard let last = store.history.last(where: { $0.metaId == request.meta.id }), Date().timeIntervalSince(last.date) >= 7 * 86400 else { return }
+        model.holdForRecap = true
+        recapShown = true
+        let prev = ep.number > 1 ? "الحلقة \(ep.number - 1) من الموسم \(ep.season)" : "الحلقة الأخيرة من الموسم \(ep.season - 1)"
+        let prompt = "اكتب بالعربية الفصحى ملخصاً قصيراً (٤ إلى ٦ جمل) لأحداث \(prev) من مسلسل «\(request.meta.name)»\(request.meta.year.map { " (\($0))" } ?? ""), ليتذكرها المشاهد قبل مشاهدة الحلقة \(ep.number) من الموسم \(ep.season). لا تكشف أي حدث بعد تلك الحلقة."
+        Task {
+            switch await Gemini.ask(prompt) {
+            case .success(let t): recap = t
+            case .failure: closeRecap()
+            }
+        }
+    }
+
+    private func closeRecap() {
+        recapShown = false
+        model.holdForRecap = false
+        if !model.playing { model.togglePlay() }
+    }
+
+    private var recapCard: some View {
+        ZStack {
+            Color.black.opacity(0.7).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("سابقًا في…").font(MawjFont.body(13)).foregroundStyle(p.accent)
+                Text(request.meta.name).font(MawjFont.title(26)).foregroundStyle(.white)
+                if let recap {
+                    ScrollView { Text(recap).font(MawjFont.body(15)).foregroundStyle(.white.opacity(0.9)).lineSpacing(6) }
+                        .frame(maxHeight: 200)
+                } else {
+                    HStack(spacing: 10) { MawjLoader(); Text("يُجهَّز الملخص…").font(MawjFont.body(14)).foregroundStyle(.white.opacity(0.7)) }
+                }
+                HStack {
+                    GoldButton(title: "متابعة المشاهدة", symbol: "play.fill") { closeRecap() }
+                    Spacer()
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 520)
+            .mawjGlass(radius: 26)
+        }
+    }
+
     private var stallCard: some View {
         VStack(spacing: 12) {
             Text("المصدر بطيء في التحميل").font(MawjFont.heading(18)).foregroundStyle(.white)
@@ -1069,6 +1142,13 @@ struct PlayerScreen: View {
             ToolTileItem(name: "خط الترجمة", state: PlayerModel.subtitleFonts.first { $0.key == model.subtitleFont }?.title, symbol: "textformat") { panel = .fonts },
         ]
         subs.append(ToolTileItem(name: "توقيت الترجمة", state: String(format: "%+.1f ث", model.subDelay), symbol: "timer", on: model.subDelay != 0) { panel = .subtitles })
+        if store.feature(.subtitleTranslate) && Gemini.available && SubTranslate.source(model.addonSubtitles) != nil {
+            let busy = model.translating.map { "\(Int($0 * 100))٪" }
+            subs.append(ToolTileItem(name: "ترجمة للعربي", state: busy, symbol: "character.bubble", on: busy != nil) {
+                panel = nil
+                Task { app.show(await model.translateSubtitle()) }
+            })
+        }
         var picture: [ToolTileItem] = [
             ToolTileItem(name: "الصوت", symbol: "speaker.wave.2.fill") { panel = .audio },
         ]

@@ -95,6 +95,10 @@
 	</array>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>يُضاف موعد الحلقة القادمة إلى التقويم عند طلب ذلك.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>يُستخدم الميكروفون عند البحث بالصوت أو سؤال رفيق موج بالصوت فقط.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>يُحوَّل الكلام إلى نص للبحث بالصوت وسؤال رفيق موج.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>تُحفظ لقطات الشاشة وصور الأعمال في الصور عند طلب ذلك.</string>
 	<key>UIApplicationSceneManifest</key>

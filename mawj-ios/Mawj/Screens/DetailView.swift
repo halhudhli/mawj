@@ -362,7 +362,10 @@ struct DetailView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(ep.code).font(MawjFont.body(11)).foregroundStyle(p.accent)
+                HStack(spacing: 6) {
+                    Text(ep.code).font(MawjFont.body(11)).foregroundStyle(p.accent)
+                    if store.feature(.fillerGuide), let k = Filler.shared.kind(ep.id) { FillerBadge(kind: k) }
+                }
                 Text(ep.title.isEmpty ? "الحلقة \(ep.number)" : ep.title).font(MawjFont.body(14).weight(.semibold))
                     .foregroundStyle(p.ink).lineLimit(2)
                 if let o = ep.overview { Text(o).font(MawjFont.body(12)).foregroundStyle(p.muted).lineLimit(2) }
@@ -382,13 +385,16 @@ struct DetailView: View {
             return
         }
         meta = got
+        if store.feature(.fillerGuide) && got.preview.isSeries { Task { await Filler.shared.load(got) } }
         if let r = store.progress(for: preview.id), r.season > 0 { season = r.season }
         else { season = got.seasons.first ?? 1 }
     }
 
     private func next(after ep: Episode, in meta: Meta) -> Episode? {
         guard let i = meta.videos.firstIndex(of: ep), i + 1 < meta.videos.count else { return nil }
-        let n = meta.videos[i + 1]
+        // «تخطّي الحشو تلقائياً»: the next episode of the real story.
+        let skip = store.feature(.fillerGuide) && store.feature(.fillerSkip)
+        guard let n = Filler.shared.next(after: i, in: meta.videos, skip: skip) else { return nil }
         return n.season == 0 && ep.season != 0 ? nil : n
     }
 
@@ -417,5 +423,16 @@ struct DetailView: View {
         } else {
             model.picking = StreamPick(meta: m, episode: nil, next: nil)
         }
+    }
+}
+
+
+/// «حشو» / «مختلط» next to the episode number.
+struct FillerBadge: View {
+    let kind: Filler.Kind
+    var body: some View {
+        Text(kind == .filler ? "حشو" : "مختلط").font(MawjFont.body(10).weight(.bold)).foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background((kind == .filler ? Color(hex: 0xE0565B) : Color(hex: 0xD9A43A)).opacity(0.9), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }

@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 struct SearchView: View {
@@ -12,6 +13,37 @@ struct SearchView: View {
     @State private var suggestions: [TmdbTitle] = []
 
     @State private var describing = false
+    @State private var speech = MawjSpeech.shared
+    @State private var photo: PhotosPickerItem?
+    @State private var recognizing = false
+    @State private var quoteAsk = false
+    @State private var quote = ""
+    @State private var quoteAnswer: CompanionAnswer?
+
+    /// «البحث بصورة»: Gemini names the title in a picture or a screenshot.
+    private func byImage(_ item: PhotosPickerItem) async {
+        recognizing = true
+        defer { recognizing = false; photo = nil }
+        guard let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) else { model.show("تعذّر فتح الصورة."); return }
+        let prompt = "حدّد الفيلم أو المسلسل الذي تظهر منه هذه الصورة أو لقطة الشاشة. أعد اسمه الإنجليزي الرسمي فقط في سطر واحد دون أي كلام آخر، أو كلمة «غير معروف»."
+        switch await Gemini.ask(prompt, image: img) {
+        case .success(let t):
+            let name = t.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: CharacterSet(charactersIn: " \"«»*")) ?? ""
+            if name.isEmpty || name.contains("غير معروف") { model.show("لم يُتعرّف على العمل في الصورة.") } else { query = name; remember() }
+        case .failure(let f): model.show(Gemini.describe(f))
+        }
+    }
+
+    private func listen() async {
+        if speech.listening { speech.stop(); return }
+        if let problem = await speech.start(done: { t in
+            let said = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !said.isEmpty else { return }
+            query = said
+            // A long sentence is a description: it is turned into the title's name.
+            if said.split(separator: " ").count >= 4 && store.feature(.describeSearch) && Gemini.available { Task { await byDescription() } } else { remember() }
+        }) { model.show(problem) }
+    }
 
     private func byDescription() async {
         describing = true
@@ -57,6 +89,7 @@ struct SearchView: View {
                 .frame(minHeight: 52)
                 .mawjGlass(radius: 18)
                 .padding(.horizontal, 16)
+                searchTools
 
                 if store.feature(.searchSuggestions) && !suggestions.isEmpty && focused {
                     VStack(alignment: .leading, spacing: 0) {
@@ -129,6 +162,64 @@ struct SearchView: View {
             results = found
             searching = false
         }
+    }
+
+    /// The voice, picture and quote searches (each behind its switch).
+    @ViewBuilder private var searchTools: some View {
+        let voice = store.feature(.describeSearch)
+        let image = store.feature(.imageSearch) && Gemini.available
+        let quotes = store.feature(.quoteFinder) && Gemini.available
+        if voice || image || quotes {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    if voice {
+                        Button { Task { await listen() } } label: {
+                            tool(speech.listening ? "يُستمع… (اضغط للإيقاف)" : "بحث بالصوت", symbol: speech.listening ? "waveform" : "mic", on: speech.listening)
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                    if image {
+                        PhotosPicker(selection: $photo, matching: .images) {
+                            tool(recognizing ? "يُتعرَّف على العمل…" : "بحث بصورة", symbol: "photo", on: recognizing)
+                        }
+                        .buttonStyle(PressStyle())
+                        .disabled(recognizing)
+                    }
+                    if quotes {
+                        Button { quote = ""; quoteAsk = true } label: { tool("أين قيلت هذه العبارة؟", symbol: "quote.bubble", on: false) }
+                            .buttonStyle(PressStyle())
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .onChange(of: photo) { _, item in if let item { Task { await byImage(item) } } }
+            .alert("أين قيلت هذه العبارة؟", isPresented: $quoteAsk) {
+                TextField("العبارة كما تُذكر", text: $quote)
+                Button("بحث") {
+                    let q = quote.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !q.isEmpty else { return }
+                    quoteAnswer = CompanionAnswer(title: "«\(q)»", prompt: "أين قيلت هذه العبارة في فيلم أو مسلسل؟ «\(q)». أجب بالعربية الفصحى بإيجاز: اسم العمل (والاسم الإنجليزي)، والموسم والحلقة إن كان مسلسلاً، والدقيقة تقريباً، ومن قالها ولمن، مع سياق قصير بلا حرق. إن لم يُعرف المصدر بثقة فقل ذلك.")
+                }
+                Button("إلغاء", role: .cancel) {}
+            }
+            .sheet(item: $quoteAnswer) { a in
+                CompanionAnswerSheet(answer: a, voice: store.feature(.companionVoice)).environment(\.mawj, p)
+                    .presentationDetents([.medium, .large])
+                    .presentationBackground(Color(hex: 0x0B1520))
+            }
+        }
+    }
+
+    private func tool(_ title: String, symbol: String, on: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+            Text(title).font(MawjFont.body(13)).lineLimit(1)
+        }
+        .foregroundStyle(on ? p.onAccent : p.ink)
+        .padding(.horizontal, 14).frame(minHeight: 40)
+        .background(on ? AnyShapeStyle(p.accent) : AnyShapeStyle(p.elevated), in: Capsule())
+        .overlay(Capsule().strokeBorder(p.accent.opacity(on ? 0 : 0.2)))
     }
 
     private func remember() {

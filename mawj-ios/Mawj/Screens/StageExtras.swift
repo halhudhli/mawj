@@ -310,6 +310,9 @@ private struct TonightSheet: View {
     @State private var mood = 0
     @State private var kind = 2
     @State private var picks: [MetaPreview]?
+    @State private var ask = ""
+    @State private var asking = false
+    @State private var note: String?
 
     private let moods: [(String, [String])] = [
         ("خفيف ومضحك", ["comedy", "animation", "family", "كوميدي", "رسوم", "عائلي"]),
@@ -331,6 +334,25 @@ private struct TonightSheet: View {
                 Text("المطلوب").font(MawjFont.body(14).weight(.bold)).foregroundStyle(.white.opacity(0.7))
                 chips(kinds, selected: kind) { kind = $0 }
                 GoldButton(title: "اقتراح", symbol: "sparkles") { run() }.frame(maxWidth: .infinity)
+                if Gemini.available {
+                    // A free request in words, answered from the catalogue by the companion.
+                    Text("أو طلب بالكلمات").font(MawjFont.body(14).weight(.bold)).foregroundStyle(.white.opacity(0.7))
+                    HStack(spacing: 8) {
+                        TextField("مثل: فيلم قصير خفيف مع العائلة", text: $ask)
+                            .font(MawjFont.body(14)).foregroundStyle(.white)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(.white.opacity(0.06), in: Capsule())
+                            .submitLabel(.send)
+                            .onSubmit { Task { await askCompanion() } }
+                        Button { Task { await askCompanion() } } label: {
+                            Group { if asking { MawjLoader() } else { Image(systemName: "arrow.up").font(.body.weight(.bold)) } }
+                                .foregroundStyle(p.onAccent).frame(width: 44, height: 44).background(p.accent, in: Circle())
+                        }
+                        .disabled(asking || ask.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityLabel("إرسال")
+                    }
+                }
+                if let note { Text(note).font(MawjFont.body(13)).foregroundStyle(.white.opacity(0.8)) }
                 if let picks {
                     if picks.isEmpty {
                         Text("لم يُعثر على ما يناسب هذا الطلب في الفهرس الحالي. يمكن تجربة مزاج آخر.")
@@ -377,7 +399,31 @@ private struct TonightSheet: View {
         .scrollIndicators(.hidden)
     }
 
+    /// The companion picks up to three titles of the catalogue for a request in words.
+    private func askCompanion() async {
+        let q = ask.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, !asking else { return }
+        asking = true
+        defer { asking = false }
+        var seen = Set<String>()
+        let list = pool.filter { seen.insert($0.id).inserted }.prefix(220)
+        let catalogue = list.enumerated().map { "\($0.offset + 1). \($0.element.name)\($0.element.year.map { " (\($0))" } ?? "") — \($0.element.isSeries ? "مسلسل" : "فيلم") — \($0.element.genres.prefix(3).joined(separator: ", "))" }
+            .joined(separator: "\n")
+        let prompt = "طلب المشاهد الليلة: «\(q)». اختر من القائمة التالية حتى ثلاثة أعمال تناسب الطلب، وأعد أرقامها فقط مفصولة بفواصل في سطر واحد، ثم في السطر الثاني جملة قصيرة بالعربية الفصحى تشرح الاختيار.\n\(catalogue)"
+        switch await Gemini.ask(prompt, search: false) {
+        case .success(let t):
+            let lines = t.split(separator: "\n")
+            let nums = (lines.first ?? "").split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+            let arr = Array(list)
+            withAnimation { picks = nums.compactMap { $0 >= 1 && $0 <= arr.count ? arr[$0 - 1] : nil } }
+            note = lines.dropFirst().first.map(String.init)
+        case .failure(let f):
+            note = Gemini.describe(f)
+        }
+    }
+
     private func run() {
+        note = nil
         let words = moods[mood].1
         var seen = Set<String>()
         let fit = pool.filter { m in

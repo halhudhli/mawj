@@ -30,7 +30,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Hero trailer (setting, off by default; YouTube resolved and played in-app) | StageTrailer «إعلان الواجهة» | done (batch 2) | iOS: muted embedded YouTube player (WKWebView) بدل محلّل البث في أندرويد |
 | متابعة المشاهدة | ContinueRow | done | |
 | بوصلة المزاج | MawjMoodCompass | done (batch 1) | |
-| ماذا يُشاهَد الليلة؟ (tonight card) | TonightCard | partial (batch 2) | mood + kind picks done; the free-text ask needs Gemini |
+| ماذا يُشاهَد الليلة؟ (tonight card) | TonightCard | done (batch 7) | mood + kind picks, and a request in words answered by Gemini from the catalogue |
 | الجزر (collections as islands) | MawjIslands (island shapes, sea routes, compass rose) | done (batch 6) | |
 | Collections / folders, collection editor | المجموعات (editor, folder page with source tabs, Nuvio JSON import/export, account sync) | done (batch 6) | sources: addon catalogs and TMDB (discover, studio, network, person, film collection, TMDB list); Trakt list sources are kept but not read |
 | Catalog rows with horizon titles | CatalogRow | done | |
@@ -91,14 +91,14 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 | Subtitles from file, encoding fix, delay per title, fonts | done | done | encoding via mpv sub-codepage=auto بدل محلّل الترميز في أندرويد |
 | Series memory (audio, subtitle, speed per series) | seriesMemory | done (batch 4) | UserDefaults per title |
 | Episode quiz, who in scene | «أدوات موج» tiles → Gemini | done (batch 3) | |
-| Subtitle translate (Gemini), companion voice | — | missing | |
+| Subtitle translate (Gemini), companion voice | «ترجمة للعربي» tile (kept in Caches), mic + read aloud in رفيق موج (batch 7) | done | iOS: SFSpeechRecognizer (ar-SA) and AVSpeechSynthesizer |
 | Audio FX, colors, A-B, screenshot, bookmarks, sleep, stall guard, skip intro | done | done | |
 | Picture pack (MEMC / Anime4K / deband), sound pack | — | missing | mpv filters on iOS where Metal allows |
 | Film reel while scrubbing | — | missing | |
 | GIF clip, scene wallpaper, share scene | — | missing | iOS: Photos / share sheet (no system wallpaper API — scene saved to Photos instead) |
 | Ambient glow | — | missing | |
-| Filler guide / skip | — | missing | |
-| Previously on | — | missing | needs Gemini |
+| Filler guide / skip | «حشو / مختلط» badges, next episode passes filler (batch 7) | done | animefillerlist.com, kept a week |
+| Previously on | «سابقًا في…» card before the episode after a week away (batch 7) | done | |
 | External player | — | n/a | iOS: «فتح في» share sheet instead |
 | PiP | done | done | AVKit-style PiP via the mpv bridge |
 
@@ -108,7 +108,7 @@ Status: **done** · **partial** · **missing** · **n/a** (TV-only or impossible
 |---|---|---|
 | Search, suggestions, recents | done | done |
 | Describe search (text) | sparkles button in search | done (batch 3) |
-| Voice search, image search, quote finder | — | missing (Gemini) |
+| Voice search, image search, quote finder | search tools row (batch 7) | done |
 
 ## Library and profile
 
