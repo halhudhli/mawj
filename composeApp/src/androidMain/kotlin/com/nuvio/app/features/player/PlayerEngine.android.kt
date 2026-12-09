@@ -105,6 +105,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -1371,6 +1372,35 @@ private fun ExoPlayerSurface(
         }
     }
 
+    // LUXO: GPU-fence guard (see MawjFenceGuard). First the colour effects go; if the fences keep
+    // climbing without them, the video moves to libmpv with copy decoding (Auto engine only).
+    LaunchedEffect(exoPlayer) {
+        var last = withContext(Dispatchers.IO) { MawjFenceGuard.openFences() }
+        var effectsRemovedAt = -1
+        while (isActive) {
+            delay(MawjFenceGuard.INTERVAL_MS)
+            val now = withContext(Dispatchers.IO) { MawjFenceGuard.openFences() }
+            val grew = now - last
+            last = now
+            if (now < MawjFenceGuard.FLOOR || grew < MawjFenceGuard.LEAK_STEP) continue
+            if (LuxoExoColorMatrix.installedOn === exoPlayer) {
+                InAppLogger.warn("Player/FenceGuard", "exo: $now open fences (+$grew); colour effects removed")
+                MawjFenceGuard.exoEffectsOff = true
+                runCatching { exoPlayer.setVideoEffects(emptyList()) }
+                LuxoExoColorMatrix.installedOn = null
+                LuxoExoColorMatrix.blockedOn = exoPlayer
+                effectsRemovedAt = now
+                LuxoPlayerBridge.toast = "أُوقفت ألوان الصورة في هذه الجلسة حفاظًا على استقرار التطبيق."
+            } else if (now > 6_000 && (effectsRemovedAt < 0 || now > effectsRemovedAt + 1_000)) {
+                InAppLogger.warn("Player/FenceGuard", "exo: $now open fences (+$grew) without effects; moving to libmpv")
+                latestOnError.value("تعذّرت متابعة التشغيل بهذا المحرك على هذا الجهاز.")
+                break
+            } else {
+                InAppLogger.warn("Player/FenceGuard", "exo: $now open fences (+$grew)")
+            }
+        }
+    }
+
     AndroidView(
         modifier = modifier,
         factory = { viewContext ->
@@ -1619,6 +1649,28 @@ private fun LibmpvPlayerSurface(
         }
     }
 
+    // LUXO: GPU-fence guard (see MawjFenceGuard): when fences climb at frame rate, decoding moves
+    // to software for the rest of the session.
+    LaunchedEffect(playerViewRef) {
+        val view = playerViewRef ?: return@LaunchedEffect
+        var last = withContext(Dispatchers.IO) { MawjFenceGuard.openFences() }
+        while (isActive) {
+            delay(MawjFenceGuard.INTERVAL_MS)
+            val now = withContext(Dispatchers.IO) { MawjFenceGuard.openFences() }
+            val grew = now - last
+            last = now
+            if (now < MawjFenceGuard.FLOOR || grew < MawjFenceGuard.LEAK_STEP) continue
+            if (!MawjFenceGuard.mpvHardwareOff) {
+                InAppLogger.warn("Player/FenceGuard", "mpv: $now open fences (+$grew); hardware decoding off")
+                MawjFenceGuard.mpvHardwareOff = true
+                view.forceSoftwareDecode()
+                LuxoPlayerBridge.toast = "حُوّل فك الترميز إلى البرمجي في هذه الجلسة حفاظًا على استقرار التطبيق."
+            } else {
+                InAppLogger.warn("Player/FenceGuard", "mpv: $now open fences (+$grew) with software decoding")
+            }
+        }
+    }
+
     DisposableEffect(playerViewRef) {
         val view = playerViewRef ?: return@DisposableEffect onDispose {}
         PlayerPictureInPictureManager.registerPausePlaybackCallback {
@@ -1786,7 +1838,7 @@ private class NuvioLibmpvView(
         // goes through that path.
         val safeDecode = runCatching { com.nuvio.app.features.luxo.LuxoFeaturesRepository.current().safeHwdec }.getOrDefault(true)
         val hwdec = when {
-            !hardwareDecodingEnabled -> "no"
+            !hardwareDecodingEnabled || MawjFenceGuard.mpvHardwareOff -> "no"
             safeDecode -> "mediacodec-copy"
             else -> "auto"
         }
@@ -2519,6 +2571,12 @@ private class NuvioLibmpvView(
             latestAudioTracks = extractLibmpvTracks(context, type = "audio")
             latestSubtitleTracks = extractLibmpvTracks(context, type = "sub")
         }
+    }
+
+    /** LUXO: software decoding from now on (the GPU-fence guard's last step for libmpv). */
+    fun forceSoftwareDecode() {
+        if (released.get()) return
+        mpvScope.launch { runCatching { mpv.setPropertyString("hwdec", "no") } }
     }
 
     fun releaseMpv() {

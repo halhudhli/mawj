@@ -59,7 +59,7 @@ internal object LuxoExoColorMatrix : RgbMatrix {
 
     /** Installs the colour effect before playback starts, when a look is already chosen. */
     fun installIfNeeded(player: ExoPlayer, tunnelingEnabled: Boolean) {
-        if (tunnelingEnabled || installedOn === player) return
+        if (tunnelingEnabled || installedOn === player || MawjFenceGuard.exoEffectsOff) return
         val values = LuxoVideoColorRepository.effective()
         if (values.isNeutral) return
         matrix = values.rgbMatrix()
@@ -103,10 +103,10 @@ internal fun LuxoExoColorEffect(player: ExoPlayer, tunnelingEnabled: Boolean) {
                         runCatching { player.setVideoEffects(emptyList()) }
                         LuxoExoColorMatrix.installedOn = null
                         LuxoExoColorMatrix.blockedOn = player
-                        LuxoPlayerBridge.toast = "وقّفنا ألوان الصورة لهالمصدر لأنه علّق، وكمّلنا التشغيل ✅"
+                        LuxoPlayerBridge.toast = "أُوقفت ألوان الصورة لهذا المصدر لأن الصورة توقفت، واستُؤنف التشغيل."
                     } else {
                         runCatching { player.seekTo(player.currentPosition) }
-                        LuxoPlayerBridge.toast = "الفيديو علّق، رجّعناه يشتغل ✅"
+                        LuxoPlayerBridge.toast = "توقّف الفيديو فاستُؤنف التشغيل."
                     }
                     launch {
                         delay(3_000L)
@@ -124,7 +124,7 @@ internal fun LuxoExoColorEffect(player: ExoPlayer, tunnelingEnabled: Boolean) {
         ) { _, _, _ -> LuxoVideoColorRepository.effective() }
             .collect { values ->
                 LuxoExoColorMatrix.matrix = if (values.isNeutral) IDENTITY else values.rgbMatrix()
-                if (!values.isNeutral && LuxoExoColorMatrix.installedOn !== player && LuxoExoColorMatrix.blockedOn !== player) {
+                if (!values.isNeutral && LuxoExoColorMatrix.installedOn !== player && LuxoExoColorMatrix.blockedOn !== player && !MawjFenceGuard.exoEffectsOff) {
                     LuxoExoColorMatrix.reprepareWithEffect(player)
                 }
             }
