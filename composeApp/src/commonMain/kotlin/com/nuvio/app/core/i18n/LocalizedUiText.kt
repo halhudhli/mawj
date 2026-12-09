@@ -205,9 +205,20 @@ fun localizedByteUnit(unit: String): String =
 fun localizedPlayerPictureInPicture(): String =
     resourceString("Nuvio is playing in Picture in Picture mode") { getString(Res.string.player_picture_in_picture) }
 
+// LUXO: each string is read from the resources once per language and kept. These helpers are
+// called while drawing (a size badge on every source card), and a blocking resource read for each
+// card on the main thread froze the sources list long enough for Android to report «not responding».
+// Replaced whole on each new entry, so a reader on another thread never sees a half-written map.
+@kotlin.concurrent.Volatile
+private var resourceStringCache: Map<String, String> = emptyMap()
+
 private fun resourceString(
     fallback: String,
     provider: suspend () -> String,
-): String = runCatching {
-    runBlocking { provider() }
-}.getOrDefault(fallback)
+): String {
+    val key = androidx.compose.ui.text.intl.Locale.current.toLanguageTag() + "\u0000" + fallback
+    resourceStringCache[key]?.let { return it }
+    val value = runCatching { runBlocking { provider() } }.getOrDefault(fallback)
+    resourceStringCache = resourceStringCache + (key to value)
+    return value
+}
