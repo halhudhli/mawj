@@ -181,16 +181,41 @@ fun SettingsPageScreen(page: String) {
             }
             "tracking" -> item { Glass { T("المزامنة تتم عبر حساب Nuvio (متابعة المشاهدة والإضافات). ربط Trakt يُضاف لاحقاً.", 15.sp, lineHeight = 24.sp) } }
             "account" -> item { Row { Column(Modifier.weight(1f)) { AccountCard() }; Spacer(Modifier.width(20.dp)); PhoneLinkCard() } }
-            "advanced" -> switches(listOf(
-                Triple("الوضع الخاص", "لا يُسجَّل شيء في الملف ولا في «متابعة المشاهدة»", "privateMode"),
-                Triple("ملف الأطفال", "يقتصر الاكتشاف على ما يناسب الصغار", "kidsMode"),
-            ))
+            "advanced" -> {
+                switches(listOf(
+                    Triple("الوضع الخاص", "لا يُسجَّل شيء في الملف ولا في «متابعة المشاهدة»", "privateMode"),
+                    Triple("ملف الأطفال", "يقتصر الاكتشاف على ما يناسب الصغار", "kidsMode"),
+                    Triple("قارئ الأعطال", "يحفظ سبب آخر إغلاق مفاجئ ليُرسل ويُصلَح", "crashReader"),
+                ))
+                item(key = "crash") { CrashCard() }
+            }
             "updates" -> item { Glass { T("الإصدار الحالي: ${BuildConfig.VERSION_NAME}", 16.sp); T("تُنزَّل الإصدارات الجديدة من صفحة إصدارات موج.", 13.sp, color = C.Muted, modifier = Modifier.padding(top = 6.dp)) } }
             "about" -> item {
                 Glass {
                     T("موج للشاشة", 18.sp, weight = FontWeight.Bold)
                     T("البيانات والصور: TMDB · التشغيل: mpv · الأيقونات المتحركة: Gentleface (MIT) · الخطوط: ثمانية وBarlow", 13.sp, color = C.Muted, lineHeight = 22.sp, modifier = Modifier.padding(top = 6.dp))
                 }
+            }
+        }
+    }
+}
+
+/** «قارئ الأعطال»: the last sudden close, to be read on the phone link page and sent. */
+@Composable
+private fun CrashCard() {
+    val text = com.mawj.tv.data.CrashLog.last
+    Glass {
+        T("آخر عطل", 16.sp, weight = FontWeight.Bold)
+        if (text.isBlank()) {
+            T("لا يوجد عطل محفوظ.", 13.sp, color = C.Muted, modifier = Modifier.padding(top = 6.dp))
+        } else {
+            T(
+                "يُنسخ النص كاملًا من صفحة «الربط بالجوال»" + (PhoneLink.address?.let { " ($it)" } ?: "") + ".",
+                12.sp, color = C.Muted, modifier = Modifier.padding(top = 6.dp),
+            )
+            T(text.take(1800), 11.sp, color = C.Dim, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("مسح", false, onClick = { com.mawj.tv.data.CrashLog.clear() })
             }
         }
     }

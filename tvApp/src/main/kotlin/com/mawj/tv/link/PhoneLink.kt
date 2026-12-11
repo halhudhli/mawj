@@ -109,6 +109,14 @@ object PhoneLink {
         return "<section class=\"shots\"><label>لقطات الشاشة</label><p>يُضغط على اللقطة لحفظها.</p><div class=\"grid\">$items</div></section>"
     }
 
+    /** «قارئ الأعطال»: the last sudden close, selectable to copy and send. */
+    private fun crashHtml(): String {
+        val text = com.mawj.tv.data.CrashLog.last
+        if (text.isBlank()) return ""
+        val safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        return "<section class=\"shots\"><label>آخر عطل في الشاشة</label><p>يُضغط مطوّلًا على النص لنسخه كاملًا وإرساله.</p><pre style=\"white-space:pre-wrap;direction:ltr;text-align:left;font-size:12px;user-select:all;-webkit-user-select:all;margin:0\">$safe</pre></section>"
+    }
+
     private fun page(message: String) = """
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>موج — الربط بالجوال</title>
@@ -129,6 +137,7 @@ ${if (message.isNotEmpty()) "<div class=\"msg\">$message</div>" else ""}
 <form method="post" action="/add"><label>إضافة إضافة</label><input name="url" placeholder="https://…/manifest.json" autocomplete="off"><button>إضافة</button></form>
 <form method="post" action="/search"><label>البحث على الشاشة</label><input name="q" dir="auto" placeholder="اسم فيلم أو مسلسل"><button>بحث</button></form>
 ${shotsHtml()}
+${crashHtml()}
 </body></html>
 """.trimIndent()
 }

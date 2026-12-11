@@ -50,6 +50,7 @@ class MawjTv : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         app = this
         Store.init(this)
+        com.mawj.tv.data.CrashLog.init(this)
         com.mawj.tv.data.Library.init(this)
         com.mawj.tv.data.Account.init(this)
         com.mawj.tv.data.Account.syncOnStart()
