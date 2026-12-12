@@ -2576,7 +2576,13 @@ private class NuvioLibmpvView(
     /** LUXO: software decoding from now on (the GPU-fence guard's last step for libmpv). */
     fun forceSoftwareDecode() {
         if (released.get()) return
-        mpvScope.launch { runCatching { mpv.setPropertyString("hwdec", "no") } }
+        mpvScope.launch {
+            runCatching { mpv.setPropertyString("hwdec", "no") }
+            // Changing the decoder alone left the picture purple (the renderer kept the old frame
+            // format); reloading the video track rebuilds the decoder and the picture at the same
+            // position, with the sound untouched.
+            runCatching { mpv.command("video-reload") }
+        }
     }
 
     fun releaseMpv() {
