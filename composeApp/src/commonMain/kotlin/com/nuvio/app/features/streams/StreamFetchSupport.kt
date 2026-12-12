@@ -150,7 +150,7 @@ private fun String.fallbackRepositoryLabel(): String {
     val host = withoutManifest.substringAfter("://", withoutManifest).substringBefore('/')
     return host.ifBlank {
         withoutManifest.substringAfterLast('/').ifBlank {
-            runBlocking { getString(Res.string.streams_plugin_repository_fallback) }
+            blockingString(Res.string.streams_plugin_repository_fallback)
         }
     }
 }

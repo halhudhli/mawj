@@ -105,10 +105,10 @@ object AndroidAppUpdaterPlatform {
 
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    error(runBlocking { getString(Res.string.updates_download_failed_http, response.code) })
+                    error(blockingString(Res.string.updates_download_failed_http, response.code))
                 }
 
-                val body = response.body ?: error(runBlocking { getString(Res.string.updates_empty_download_body) })
+                val body = response.body ?: error(blockingString(Res.string.updates_empty_download_body))
                 val totalBytes = body.contentLength().takeIf { it > 0L }
                 body.byteStream().use { input ->
                     FileOutputStream(destination).use { output ->
@@ -159,7 +159,7 @@ object AndroidAppUpdaterPlatform {
     fun installDownloadedApk(path: String): Result<Unit> = runCatching {
         val context = requireContext()
         val apkFile = File(path)
-        check(apkFile.exists()) { runBlocking { getString(Res.string.updates_downloaded_file_missing) } }
+        check(apkFile.exists()) { blockingString(Res.string.updates_downloaded_file_missing) }
 
         val apkUri = FileProvider.getUriForFile(
             context,

@@ -68,7 +68,7 @@ data class ManagedAddon(
         get() = userSetName?.takeIf { it.isNotBlank() && it != manifest?.name }
             ?: manifest?.name
             ?: manifestUrl.substringBefore("?").substringAfterLast("/").ifBlank {
-                runBlocking { getString(Res.string.generic_addon) }
+                blockingString(Res.string.generic_addon)
             }
 }
 

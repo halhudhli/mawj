@@ -807,10 +807,10 @@ object TraktAuthRepository : TrackingAuthProvider {
         return nowSeconds >= (expiresAtSeconds - 60)
     }
 
-    private fun localizedString(resource: StringResource): String = runBlocking { getString(resource) }
+    private fun localizedString(resource: StringResource): String = blockingString(resource)
 
     private fun localizedString(resource: StringResource, vararg formatArgs: Any): String =
-        runBlocking { getString(resource, *formatArgs) }
+        blockingString(resource, *formatArgs)
 }
 
 internal enum class TraktTokenRefreshResponseAction {

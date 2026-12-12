@@ -52,13 +52,11 @@ fun buildHomeCatalogDefinitions(addons: List<ManagedAddon>): List<HomeCatalogDef
             .map { catalog ->
                 HomeCatalogDefinition(
                     key = "${manifest.id}:${catalog.type}:${catalog.id}",
-                    defaultTitle = runBlocking {
-                        getString(
-                            Res.string.home_catalog_default_title,
-                            translateCatalogNameHarbor(catalog.name),
-                            localizedMediaTypeLabel(catalog.type),
-                        )
-                    },
+                    defaultTitle = com.nuvio.app.core.i18n.blockingString(
+                        Res.string.home_catalog_default_title,
+                        translateCatalogNameHarbor(catalog.name),
+                        localizedMediaTypeLabel(catalog.type),
+                    ),
                     catalogName = translateCatalogNameHarbor(catalog.name),
                     addonName = addon.displayTitle,
                     manifestUrl = addon.manifestUrl,

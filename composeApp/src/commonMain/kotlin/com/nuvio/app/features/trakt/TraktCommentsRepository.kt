@@ -228,7 +228,7 @@ private fun toReviewModel(dto: TraktCommentDto): TraktCommentReview {
     val authorDisplayName = dto.user?.name
         ?.takeIf { it.isNotBlank() }
         ?: dto.user?.username?.takeIf { it.isNotBlank() }
-        ?: runBlocking { getString(Res.string.trakt_user_fallback) }
+        ?: blockingString(Res.string.trakt_user_fallback)
 
     return TraktCommentReview(
         id = dto.id,

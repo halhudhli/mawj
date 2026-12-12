@@ -811,7 +811,7 @@ object TraktLibraryRepository {
         return addCount > 0 || existingCount > 0
     }
 
-    private fun localizedString(resource: StringResource): String = runBlocking { getString(resource) }
+    private fun localizedString(resource: StringResource): String = blockingString(resource)
 
     private fun errorMessageForStatus(status: Int, defaultMessage: String): String =
         when (status) {

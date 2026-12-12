@@ -16,13 +16,13 @@ internal object PluginManifestParser {
     fun parse(payload: String): PluginManifest {
         val manifest = json.decodeFromString<PluginManifest>(payload)
         require(manifest.name.isNotBlank()) {
-            runBlocking { getString(Res.string.plugins_manifest_name_missing) }
+            blockingString(Res.string.plugins_manifest_name_missing)
         }
         require(manifest.version.isNotBlank()) {
-            runBlocking { getString(Res.string.plugins_manifest_version_missing) }
+            blockingString(Res.string.plugins_manifest_version_missing)
         }
         require(manifest.scrapers.isNotEmpty()) {
-            runBlocking { getString(Res.string.plugins_manifest_no_providers) }
+            blockingString(Res.string.plugins_manifest_no_providers)
         }
         return manifest
     }

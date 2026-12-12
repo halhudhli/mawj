@@ -410,7 +410,7 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
             if (statusCode !in 200..299) {
                 finishWithFailure(
                     downloadId,
-                    runBlocking { getString(Res.string.network_request_failed_http, statusCode) },
+                    blockingString(Res.string.network_request_failed_http, statusCode),
                 )
                 return
             }
@@ -427,7 +427,7 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
             if (!appended) {
                 finishWithFailure(
                     downloadId,
-                    runBlocking { getString(Res.string.downloads_error_finalize_file_failed) },
+                    blockingString(Res.string.downloads_error_finalize_file_failed),
                 )
                 return
             }
@@ -437,7 +437,7 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
             if (!moved) {
                 finishWithFailure(
                     downloadId,
-                    runBlocking { getString(Res.string.downloads_error_finalize_file_failed) },
+                    blockingString(Res.string.downloads_error_finalize_file_failed),
                 )
                 return
             }

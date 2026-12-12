@@ -100,7 +100,7 @@ internal object ServerCatalog {
                 ServerRepository.provider(connection)?.supports(ServerCapability.USER_STATE_READ) == true
         }
         if (connections.isEmpty()) return emptyList()
-        val rowName = runBlocking { getString(Res.string.servers_resume_row) }
+        val rowName = blockingString(Res.string.servers_resume_row)
         return connections.map { connection ->
             val title = "${connection.name} · $rowName"
             HomeCatalogDefinition(

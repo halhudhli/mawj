@@ -268,7 +268,7 @@ actual object PluginRepository {
                                     if (existing.manifestUrl == manifestUrl) {
                                         existing.copy(
                                             isRefreshing = false,
-                                            errorMessage = error.message ?: runBlocking { getString(Res.string.plugins_repository_refresh_failed) },
+                                            errorMessage = error.message ?: blockingString(Res.string.plugins_repository_refresh_failed),
                                         )
                                     } else {
                                         existing
@@ -651,7 +651,7 @@ actual object PluginRepository {
 
     private fun normalizeManifestUrl(rawUrl: String): String {
         val trimmed = rawUrl.trim()
-        require(trimmed.isNotEmpty()) { runBlocking { getString(Res.string.plugins_error_enter_repo_url) } }
+        require(trimmed.isNotEmpty()) { blockingString(Res.string.plugins_error_enter_repo_url) }
 
         val normalizedScheme = when {
             trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed

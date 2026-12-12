@@ -467,7 +467,7 @@ internal class PlayerCastBridge(private val hostContext: Context) {
     }
 
     private fun showMessage(resource: StringResource) {
-        val text = runBlocking { getString(resource) }
+        val text = blockingString(resource)
         Toast.makeText(appContext, text, Toast.LENGTH_LONG).show()
     }
 

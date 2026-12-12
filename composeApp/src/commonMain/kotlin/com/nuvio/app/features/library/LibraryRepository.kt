@@ -773,5 +773,5 @@ private fun localizedLibraryOtherTitle(): String =
     )
 
 private fun localizedStringOrDefault(resource: StringResource, fallback: String): String =
-    runCatching { runBlocking { getString(resource) } }
+    runCatching { blockingString(resource) }
         .getOrDefault(fallback)

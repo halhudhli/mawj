@@ -484,10 +484,10 @@ internal actual object EpisodeReleaseNotificationPlatform {
 
         val channel = NotificationChannel(
             channelId,
-            runBlocking { getString(Res.string.notifications_channel_episode_releases_name) },
+            blockingString(Res.string.notifications_channel_episode_releases_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = runBlocking { getString(Res.string.notifications_channel_episode_releases_description) }
+            description = blockingString(Res.string.notifications_channel_episode_releases_description)
         }
         notificationManager.createNotificationChannel(channel)
     }

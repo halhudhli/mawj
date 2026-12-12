@@ -222,3 +222,20 @@ private fun resourceString(
     resourceStringCache = resourceStringCache + (key to value)
     return value
 }
+
+// LUXO: a string from the resources for code that cannot suspend. Kept per language and arguments:
+// these are called while drawing (cards, rows, the player), and a blocking resource read each time
+// on the main thread made the app slow and froze it at times («not responding»).
+@kotlin.concurrent.Volatile
+private var blockingStringCache: Map<String, String> = emptyMap()
+
+fun blockingString(resource: org.jetbrains.compose.resources.StringResource, vararg args: Any): String {
+    val key = androidx.compose.ui.text.intl.Locale.current.toLanguageTag() + "\u0000" + resource.key +
+        "\u0000" + args.joinToString("\u0001")
+    blockingStringCache[key]?.let { return it }
+    val value = runCatching {
+        runBlocking { if (args.isEmpty()) getString(resource) else getString(resource, *args) }
+    }.getOrDefault("")
+    if (value.isNotEmpty()) blockingStringCache = blockingStringCache + (key to value)
+    return value
+}

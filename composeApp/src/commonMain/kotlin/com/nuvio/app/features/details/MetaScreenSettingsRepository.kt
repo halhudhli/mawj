@@ -236,7 +236,7 @@ object MetaScreenSettingsRepository {
     private var episodeRatingsVisibility: EpisodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL
     private var showRatingMap: Boolean = true
     private var posterTransitionEnabled: Boolean = false
-    private fun localizedString(resource: StringResource): String = runBlocking { getString(resource) }
+    private fun localizedString(resource: StringResource): String = blockingString(resource)
 
     fun ensureLoaded() {
         if (hasLoaded) return

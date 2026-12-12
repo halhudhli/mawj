@@ -136,7 +136,7 @@ object FolderDetailRepository {
             if (showAll) {
                 add(
                     FolderTab(
-                        label = runBlocking { getString(Res.string.collections_tab_all) },
+                        label = blockingString(Res.string.collections_tab_all),
                         isAllTab = true,
                         isLoading = true,
                     ),

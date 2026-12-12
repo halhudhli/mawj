@@ -134,7 +134,7 @@ internal actual object DownloadsLiveStatusPlatform {
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .addAction(
                         0,
-                        runBlocking { getString(Res.string.compose_action_pause) },
+                        blockingString(Res.string.compose_action_pause),
                         buildActionPendingIntent(
                             context = context,
                             action = DownloadsNotificationActionReceiver.actionPause,
@@ -168,7 +168,7 @@ internal actual object DownloadsLiveStatusPlatform {
                     .setProgress(0, 0, false)
                     .addAction(
                         0,
-                        runBlocking { getString(Res.string.action_resume) },
+                        blockingString(Res.string.action_resume),
                         buildActionPendingIntent(
                             context = context,
                             action = DownloadsNotificationActionReceiver.actionResume,
@@ -189,15 +189,15 @@ internal actual object DownloadsLiveStatusPlatform {
                 val downloaded = formatBytes(item.downloadedBytes)
                 val total = item.totalBytes?.let(::formatBytes)
                 if (total != null) {
-                    runBlocking { getString(Res.string.downloads_live_downloading_with_total, detail, downloaded, total) }
+                    blockingString(Res.string.downloads_live_downloading_with_total, detail, downloaded, total)
                 } else {
-                    runBlocking { getString(Res.string.downloads_live_downloading, detail, downloaded) }
+                    blockingString(Res.string.downloads_live_downloading, detail, downloaded)
                 }
             }
 
-            DownloadStatus.Paused -> runBlocking { getString(Res.string.downloads_live_paused, detail) }
-            DownloadStatus.Failed -> item.errorMessage?.takeIf { it.isNotBlank() } ?: runBlocking { getString(Res.string.downloads_live_failed) }
-            DownloadStatus.Completed -> runBlocking { getString(Res.string.downloads_live_completed) }
+            DownloadStatus.Paused -> blockingString(Res.string.downloads_live_paused, detail)
+            DownloadStatus.Failed -> item.errorMessage?.takeIf { it.isNotBlank() } ?: blockingString(Res.string.downloads_live_failed)
+            DownloadStatus.Completed -> blockingString(Res.string.downloads_live_completed)
         }
     }
 
@@ -262,10 +262,10 @@ internal actual object DownloadsLiveStatusPlatform {
         manager.createNotificationChannel(
             NotificationChannel(
                 channelId,
-                runBlocking { getString(Res.string.downloads_channel_name) },
+                blockingString(Res.string.downloads_channel_name),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = runBlocking { getString(Res.string.downloads_channel_description) }
+                description = blockingString(Res.string.downloads_channel_description)
             },
         )
     }

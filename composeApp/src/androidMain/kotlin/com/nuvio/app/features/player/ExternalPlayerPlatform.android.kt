@@ -27,7 +27,7 @@ internal actual object ExternalPlayerPlatform {
         listOf(
             ExternalPlayerApp(
                 AndroidSystemPlayerId,
-                runBlocking { getString(Res.string.external_player_android_system) },
+                blockingString(Res.string.external_player_android_system),
             ),
         )
 

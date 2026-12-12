@@ -351,7 +351,7 @@ object DownloadsRepository {
                     } else {
                         current.copy(
                             status = DownloadStatus.Failed,
-                            errorMessage = message.ifBlank { runBlocking { getString(Res.string.download_failed) } },
+                            errorMessage = message.ifBlank { blockingString(Res.string.download_failed) },
                             updatedAtEpochMs = DownloadsClock.nowEpochMs(),
                         )
                     }

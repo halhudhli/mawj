@@ -45,5 +45,5 @@ actual object AppUpdaterPlatform {
     actual fun openUnknownSourcesSettings() = Unit
 
     actual fun installDownloadedApk(path: String): Result<Unit> =
-        Result.failure(IllegalStateException(runBlocking { getString(Res.string.updates_not_available) }))
+        Result.failure(IllegalStateException(blockingString(Res.string.updates_not_available)))
 }

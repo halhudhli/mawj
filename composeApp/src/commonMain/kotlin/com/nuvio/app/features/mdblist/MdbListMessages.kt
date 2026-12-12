@@ -29,5 +29,5 @@ internal fun Throwable.localizedMdbListMessage(): String = mdbListMessageResourc
 internal fun MdbListSyncError.localizedMdbListMessage(): String = messageResource().localizedMdbListMessage()
 
 private fun StringResource.localizedMdbListMessage(): String =
-    runCatching { runBlocking { getString(this@localizedMdbListMessage) } }
+    runCatching { blockingString(this@localizedMdbListMessage) }
         .getOrDefault("Could not sync with MDBList. Please try again.")

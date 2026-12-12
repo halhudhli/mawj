@@ -23,12 +23,10 @@ internal fun formatRuntimeFromMinutes(totalMinutes: Int): String {
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
 
-    return runBlocking {
-        when {
-            hours > 0 && minutes > 0 -> getString(Res.string.details_runtime_hours_minutes, hours, minutes)
-            hours > 0 -> getString(Res.string.details_runtime_hours_only, hours)
-            else -> getString(Res.string.details_runtime_minutes_only, minutes)
-        }
+    return when {
+        hours > 0 && minutes > 0 -> com.nuvio.app.core.i18n.blockingString(Res.string.details_runtime_hours_minutes, hours, minutes)
+        hours > 0 -> com.nuvio.app.core.i18n.blockingString(Res.string.details_runtime_hours_only, hours)
+        else -> com.nuvio.app.core.i18n.blockingString(Res.string.details_runtime_minutes_only, minutes)
     }
 }
 

@@ -728,7 +728,7 @@ private fun ExoPlayerSurface(
                 "Playback error code=${error.errorCodeName} message=${error.localizedMessage ?: error.message ?: "unknown"} " +
                     "cause=${error.cause?.let(InAppLogger::throwableSummary) ?: "none"}",
             )
-            latestOnError.value(error.localizedMessage ?: runBlocking { getString(Res.string.player_unable_to_play_stream) })
+            latestOnError.value(error.localizedMessage ?: blockingString(Res.string.player_unable_to_play_stream))
         }
 
         val listener = object : Player.Listener {
@@ -4097,5 +4097,5 @@ private suspend fun luxoUtf8SubtitleUri(
 private val trackNumberLabels = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
 private fun trackNumberLabel(number: Int): String = trackNumberLabels.getOrPut(number) {
-    runCatching { runBlocking { getString(Res.string.compose_player_track_number, number) } }.getOrDefault("Track $number")
+    runCatching { blockingString(Res.string.compose_player_track_number, number) }.getOrDefault("Track $number")
 }

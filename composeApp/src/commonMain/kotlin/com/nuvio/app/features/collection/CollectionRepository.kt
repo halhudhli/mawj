@@ -153,7 +153,7 @@ object CollectionRepository {
         if (jsonString.isBlank()) {
             return ValidationResult(
                 valid = false,
-                error = runBlocking { getString(Res.string.collections_import_error_empty_json) },
+                error = blockingString(Res.string.collections_import_error_empty_json),
             )
         }
         return try {
