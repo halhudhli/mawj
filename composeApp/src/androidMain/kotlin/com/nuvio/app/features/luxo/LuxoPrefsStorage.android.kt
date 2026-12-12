@@ -73,6 +73,8 @@ internal actual object LuxoPrefsStorage {
             if (info.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) {
                 runCatching { TombstoneReader.summary(bytes) }.getOrNull()
                     ?: String(bytes, Charsets.UTF_8).take(5000)
+            } else if (info.reason == android.app.ApplicationExitInfo.REASON_ANR) {
+                anrSummary(String(bytes, Charsets.UTF_8))
             } else {
                 String(bytes, Charsets.UTF_8).take(5000)
             }
@@ -294,4 +296,24 @@ internal object TombstoneReader {
             }
         }.take(6000)
     }
+}
+
+/**
+ * A freeze record (ANR) is a dump of every thread, mostly noise; the part that names the cause is the
+ * main thread's stack (and, when it waits on a lock, the thread holding that lock). Keeps those.
+ */
+internal fun anrSummary(text: String): String {
+    val head = text.substringBefore("--- CriticalEventLog").lines().filter { it.isNotBlank() }.take(8).joinToString("\n")
+    fun block(start: Int): String {
+        val end = text.indexOf("\n\n", start).let { if (it < 0) text.length else it }
+        return text.substring(start, end).lines().take(70).joinToString("\n")
+    }
+    val mainAt = text.indexOf("\n\"main\" ")
+    if (mainAt < 0) return text.take(6000)
+    val main = block(mainAt + 1)
+    val holder = Regex("held by thread (\\d+)").find(main)?.groupValues?.get(1)?.let { tid ->
+        val at = Regex("\\n\"[^\"]*\" [^\\n]*tid=$tid ").find(text)?.range?.first
+        at?.let { "\n\n— الخيط الذي يمسك القفل —\n" + block(it + 1) }
+    }.orEmpty()
+    return "$head\n\n— الخيط الرئيسي —\n$main$holder"
 }

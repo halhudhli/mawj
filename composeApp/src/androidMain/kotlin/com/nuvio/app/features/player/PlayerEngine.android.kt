@@ -2577,11 +2577,18 @@ private class NuvioLibmpvView(
     fun forceSoftwareDecode() {
         if (released.get()) return
         mpvScope.launch {
+            // Changing «hwdec» on a playing file left the picture solid purple (the renderer kept
+            // the hardware frame format). The file is opened again with software decoding at the
+            // same position instead; the sound pauses for a moment.
+            val position = runCatching { mpv.getPropertyDouble("time-pos") }.getOrNull() ?: 0.0
+            val paused = runCatching { mpv.getPropertyBoolean("pause") }.getOrNull() ?: false
+            runCatching { mpv.setOptionString("hwdec", "no") }
             runCatching { mpv.setPropertyString("hwdec", "no") }
-            // Changing the decoder alone left the picture purple (the renderer kept the old frame
-            // format); reloading the video track rebuilds the decoder and the picture at the same
-            // position, with the sound untouched.
-            runCatching { mpv.command("video-reload") }
+            runCatching { mpv.setPropertyString("start", String.format(java.util.Locale.US, "%.3f", position)) }
+            runCatching { loadCurrentSourceNow(playWhenReady = !paused) }
+            InAppLogger.info("MPV/Android", "fence guard: reopened at ${position.toInt()}s with hwdec=no")
+            delay(8_000)
+            runCatching { mpv.setPropertyString("start", "none") }
         }
     }
 
@@ -2638,7 +2645,7 @@ private class NuvioLibmpvView(
                     ?: node.nodeString("codec")
                 val language = node.nodeString("lang") ?: normalizeLanguageCode(rawLabel)
                 val label = rawLabel?.takeIf { it.isNotBlank() }
-                    ?: runBlocking { getString(Res.string.compose_player_track_number, index + 1) }
+                    ?: trackNumberLabel(index + 1)
                 LibmpvTrack(
                     id = id,
                     label = label,
@@ -3296,7 +3303,7 @@ private fun ExoPlayer.extractAudioTracks(context: Context): List<AudioTrack> {
         if (group.type != C.TRACK_TYPE_AUDIO) continue
         val format = group.mediaTrackGroup.getFormat(0)
         val label = trackNameProvider.getTrackName(format).takeIf { it.isNotBlank() }
-            ?: runBlocking { getString(Res.string.compose_player_track_number, idx + 1) }
+            ?: trackNumberLabel(idx + 1)
         tracks.add(
             AudioTrack(
                 index = idx,
@@ -4082,4 +4089,13 @@ private suspend fun luxoUtf8SubtitleUri(
             Uri.fromFile(file)
         }.getOrDefault(original)
     }
+}
+
+// LUXO: «المسار N» read from the resources once per number and kept: track lists are rebuilt on
+// the main thread while playing, and a blocking resource read for each unnamed track froze the
+// player long enough for Android to report «not responding».
+private val trackNumberLabels = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
+private fun trackNumberLabel(number: Int): String = trackNumberLabels.getOrPut(number) {
+    runCatching { runBlocking { getString(Res.string.compose_player_track_number, number) } }.getOrDefault("Track $number")
 }
