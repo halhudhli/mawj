@@ -1,5 +1,7 @@
 package com.nuvio.app.features.updater
 
+import com.nuvio.app.core.i18n.blockingString
+
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo

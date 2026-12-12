@@ -1,5 +1,7 @@
 package com.nuvio.app.features.mdblist
 
+import com.nuvio.app.core.i18n.blockingString
+
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
 import nuvio.composeapp.generated.resources.*

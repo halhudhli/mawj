@@ -1,5 +1,7 @@
 package com.nuvio.app.features.updater
 
+import com.nuvio.app.core.i18n.blockingString
+
 import kotlinx.coroutines.runBlocking
 import platform.Foundation.NSUserDefaults
 import nuvio.composeapp.generated.resources.Res

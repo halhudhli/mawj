@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.i18n.blockingString
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper

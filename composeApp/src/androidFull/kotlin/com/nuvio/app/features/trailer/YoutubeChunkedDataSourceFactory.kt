@@ -1,5 +1,7 @@
 package com.nuvio.app.features.trailer
 
+import com.nuvio.app.core.i18n.blockingString
+
 import android.net.Uri
 import android.util.Log
 import androidx.media3.common.C

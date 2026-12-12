@@ -1,5 +1,7 @@
 package com.nuvio.app.features.servers
 
+import com.nuvio.app.core.i18n.blockingString
+
 import com.nuvio.app.features.addons.AddonManifest
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons

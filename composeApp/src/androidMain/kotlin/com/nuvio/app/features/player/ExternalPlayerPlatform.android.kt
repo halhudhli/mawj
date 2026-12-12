@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.i18n.blockingString
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent

@@ -1,5 +1,7 @@
 package com.nuvio.app.features.notifications
 
+import com.nuvio.app.core.i18n.blockingString
+
 import android.Manifest
 import android.app.AlarmManager
 import android.app.PendingIntent

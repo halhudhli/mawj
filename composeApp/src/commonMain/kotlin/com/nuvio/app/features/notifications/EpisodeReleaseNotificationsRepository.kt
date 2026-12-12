@@ -1,5 +1,7 @@
 package com.nuvio.app.features.notifications
 
+import com.nuvio.app.core.i18n.blockingString
+
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.deeplink.buildMetaDeepLinkUrl
 import com.nuvio.app.features.addons.AddonRepository

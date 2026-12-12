@@ -1,5 +1,7 @@
 package com.nuvio.app.features.debrid
 
+import com.nuvio.app.core.i18n.blockingString
+
 import com.nuvio.app.features.streams.StreamBehaviorHints
 import com.nuvio.app.features.streams.StreamClientResolve
 import com.nuvio.app.features.streams.StreamDebridCacheState

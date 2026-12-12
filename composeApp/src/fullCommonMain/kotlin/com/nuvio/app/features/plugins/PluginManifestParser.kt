@@ -1,5 +1,7 @@
 package com.nuvio.app.features.plugins
 
+import com.nuvio.app.core.i18n.blockingString
+
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import nuvio.composeapp.generated.resources.Res

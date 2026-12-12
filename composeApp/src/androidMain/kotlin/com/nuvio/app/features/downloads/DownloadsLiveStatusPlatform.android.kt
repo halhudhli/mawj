@@ -1,5 +1,7 @@
 package com.nuvio.app.features.downloads
 
+import com.nuvio.app.core.i18n.blockingString
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager

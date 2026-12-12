@@ -1,5 +1,7 @@
 package com.nuvio.app.features.plugins.runtime
 
+import com.nuvio.app.core.i18n.blockingString
+
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginStorage
